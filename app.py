@@ -898,10 +898,12 @@ def mark_failed(job, error):
         db.close()
     if visitor and not already_failed:
         WORKER_HEARTBEAT["jobs_failed"] += 1
-        if job_kind == "video":
-            try: refund_download_credits(visitor, job, int(setting_get("video_credit_cost") or VIDEO_CREDIT_COST))
-            except Exception: log.exception("Could not refund credits for failed job %s", job)
-        queue_user_email(visitor, "QuickDL download update", "Your download could not be completed", "The download did not finish successfully. The video credits reserved for this job were returned to your account.", "DOWNLOAD UPDATE", "#f05b75")
+        # Guest/free downloads never create credit accounts, refunds or payment emails.
+        if not free_mode_enabled():
+            if job_kind == "video":
+                try: refund_download_credits(visitor, job, int(setting_get("video_credit_cost") or VIDEO_CREDIT_COST))
+                except Exception: log.exception("Could not refund credits for failed job %s", job)
+            queue_user_email(visitor, "QuickDL download update", "Your download could not be completed", "The download did not finish successfully. Any reserved video credits were returned to your account.", "DOWNLOAD UPDATE", "#f05b75")
 
 def process(job, kind):
     cleanup_job(job)
@@ -1037,6 +1039,7 @@ def process(job, kind):
             db.commit()
         finally:
             db.close()
+        WORKER_HEARTBEAT["jobs_completed"] += 1
 
     except Exception as exc:
         WORKER_HEARTBEAT["last_job_error"] = f"{type(exc).__name__}: {exc}"[:500]
@@ -1096,7 +1099,6 @@ def worker_loop():
             if item:
                 WORKER_HEARTBEAT["last_job"] = item[0]
                 process(*item)
-                WORKER_HEARTBEAT["jobs_completed"] += 1
             else:
                 time.sleep(max(0.2, float(os.getenv("WORKER_POLL_SECONDS", "0.7"))))
         except Exception as exc:
@@ -1368,23 +1370,6 @@ def clear_history(request: Request, vexdou_visitor: str | None = Cookie(default=
         db.commit()
         return {"ok":True}
     finally: db.close()
-
-@app.get("/api/preview/{job}")
-def preview(job: str, request: Request, vexdou_visitor: str | None = Cookie(default=None)):
-    """Inline media response for the HTML5 video/audio player."""
-    visitor = _visitor_from(request, vexdou_visitor)
-    db = Session()
-    try:
-        row = db.scalar(select(Download).where(
-            Download.job_id == job, Download.visitor_id == visitor, Download.status == "completed"
-        ))
-        if not row or not row.filename: raise HTTPException(404, "File not found")
-        path = WORK / row.filename
-        if not path.exists(): raise HTTPException(410, "File expired")
-        return FileResponse(path, media_type=row.content_type or "application/octet-stream",
-                            headers={"Accept-Ranges":"bytes", "Cache-Control":"private,max-age=3600"})
-    finally:
-        db.close()
 
 @app.get("/api/preview/{job}")
 def preview_file(job: str, request: Request, vexdou_visitor: str | None = Cookie(default=None)):
