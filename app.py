@@ -932,6 +932,16 @@ def process(job, kind):
         else:
             attempts = [ytdlp_options(job, kind)]
 
+        # TikTok actively changes its request fingerprint checks. Do not force
+        # QuickDL's old global Chrome 128 User-Agent or curl_cffi impersonation
+        # onto TikTok requests: those overrides can conflict with yt-dlp's
+        # current TikTok extractor headers/challenge handling. Let yt-dlp choose
+        # the request headers and handler it currently supports.
+        if p == "tiktok":
+            for opts in attempts:
+                opts.pop("http_headers", None)
+                opts.pop("impersonate", None)
+
         last_exc = None
         info = None
 
