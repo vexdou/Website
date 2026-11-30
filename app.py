@@ -930,7 +930,7 @@ def process(job, kind):
         else:
             attempts = [ytdlp_options(job, kind)]
 
-tiktok override block        last_exc = None
+        last_exc = None
         info = None
 
         for attempt_no, opts in enumerate(attempts):
