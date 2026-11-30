@@ -2,9 +2,8 @@ fastapi
 uvicorn[standard]
 sqlalchemy
 psycopg2-binary
-yt-dlp[default]>=2026.11.23
+yt-dlp[default,curl-cffi]>=2026.11.23
 requests
-curl-cffi
 pydantic
 cryptography>=43,<46
 telethon>=1.41,<2
