@@ -24,10 +24,12 @@ jobs:
           python - <<'PY'
           import re
           from pathlib import Path
-          html = Path("templates/index.html").read_text()
-          scripts = re.findall(r"<script(?:\s[^>]*)?>(.*?)</script>", html, re.S)
-          inline = "\n;\n".join(s for s in scripts if s.strip())
-          Path("/tmp/quickdl-inline.js").write_text(inline)
-          print(f"Checking {len(scripts)} script blocks")
+          for name in ("index", "admin"):
+              html = Path(f"templates/{name}.html").read_text()
+              scripts = re.findall(r"<script(?:\s[^>]*)?>(.*?)</script>", html, re.S)
+              inline = "\n;\n".join(s for s in scripts if s.strip())
+              Path(f"/tmp/quickdl-{name}.js").write_text(inline)
+              print(f"Checking {name}: {len(scripts)} script blocks")
           PY
-          node --check /tmp/quickdl-inline.js
+          node --check /tmp/quickdl-index.js
+          node --check /tmp/quickdl-admin.js
