@@ -2312,6 +2312,7 @@ def admin_system(request: Request):
             "ffmpeg":shutil.which("ffmpeg") or "missing",
             "node":shutil.which("node") or "missing",
             "deno":shutil.which("deno") or "missing",
+            "curl_cffi": bool(curl_requests is not None),
             "work_dir":str(WORK),
             "work_exists":WORK.exists(),
             "worker":WORKER_HEARTBEAT,
