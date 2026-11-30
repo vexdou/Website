@@ -1,0 +1,33 @@
+name: QuickDL code checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check Python syntax
+        run: python -m py_compile app.py
+      - name: Check inline JavaScript syntax
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          html = Path("templates/index.html").read_text()
+          scripts = re.findall(r"<script(?:\\s[^>]*)?>(.*?)</script>", html, re.S)
+          inline = "\\n;\\n".join(s for s in scripts if s.strip())
+          Path("/tmp/quickdl-inline.js").write_text(inline)
+          print(f"Checking {len(scripts)} script blocks")
+          PY
+          node --check /tmp/quickdl-inline.js
