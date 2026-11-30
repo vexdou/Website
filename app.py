@@ -1166,7 +1166,7 @@ def sw(): return FileResponse(BASE / "sw.js", media_type="application/javascript
 def public_config():
     db = Session()
     try:
-        return {"free_mode":setting_bool("free_mode", db),"announcement_enabled":setting_bool("announcement_enabled", db),"announcement":setting_get("announcement", db),"maintenance":setting_bool("maintenance", db),"credits_enabled":setting_bool("credits_enabled", db),"monthly_free":int(setting_get("monthly_free_credits", db) or MONTHLY_FREE_CREDITS),"video_cost":int(setting_get("video_credit_cost", db) or VIDEO_CREDIT_COST),"paypal_enabled":bool(PAYPAL_CLIENT_ID and PAYPAL_CLIENT_SECRET and PAYPAL_MODE=="live"),"paypal_live_ready":bool(PAYPAL_CLIENT_ID and PAYPAL_CLIENT_SECRET and PAYPAL_MODE=="live"),"paypal_client_id":PAYPAL_CLIENT_ID if PAYPAL_MODE=="live" else "","currency":PAYPAL_CURRENCY,"google_login_enabled":setting_bool("google_login_enabled", db),"google_client_id":GOOGLE_CLIENT_ID,"login_enabled":setting_bool("login_enabled", db),"email_auth_configured":bool(SMTP_PASSWORD or RESEND_API_KEY),"ads_enabled":setting_bool("ads_enabled", db),"ads_text":setting_get("ads_text", db),"ads_url":setting_get("ads_url", db),"ads_button_text":setting_get("ads_button_text", db),"whatsapp_support_enabled":setting_bool("whatsapp_support_enabled", db),"whatsapp_support_phone":setting_get("whatsapp_support_phone", db),"owner_name":setting_get("owner_name", db),"owner_title":setting_get("owner_title", db),"about_url":"/about","privacy_url":"/privacy"}
+        return {"free_mode":True,"announcement_enabled":setting_bool("announcement_enabled", db),"announcement":setting_get("announcement", db),"maintenance":setting_bool("maintenance", db),"credits_enabled":False,"monthly_free":0,"video_cost":0,"paypal_enabled":False,"paypal_live_ready":False,"paypal_client_id":"","currency":PAYPAL_CURRENCY,"google_login_enabled":False,"google_client_id":"","login_enabled":False,"email_auth_configured":False,"ads_enabled":setting_bool("ads_enabled", db),"ads_text":setting_get("ads_text", db),"ads_url":setting_get("ads_url", db),"ads_button_text":setting_get("ads_button_text", db),"whatsapp_support_enabled":setting_bool("whatsapp_support_enabled", db),"whatsapp_support_phone":setting_get("whatsapp_support_phone", db),"owner_name":setting_get("owner_name", db),"owner_title":setting_get("owner_title", db),"about_url":"/about","privacy_url":"/privacy"}
     finally:
         db.close()
 
@@ -1789,7 +1789,8 @@ def queue_user_email(visitor_id, subject, title, intro, badge="QUICKDL NOTIFICAT
 
 
 def free_mode_enabled(db=None):
-    return setting_bool("free_mode", db)
+    # QuickDL is permanently guest-first: no end-user accounts, credits or payments.
+    return True
 
 def login_enabled():
     return setting_bool("login_enabled") and not free_mode_enabled()
