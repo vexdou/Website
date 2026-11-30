@@ -59,7 +59,7 @@ main{padding-top:58px}.hero{max-width:980px}.badge{background:rgba(124,140,255,.
     <h1>One link.<br><span class="gradient">Instant media.</span></h1>
     <p id="heroDescription">Turn a supported media link into a clean video or audio file with a fast, simple workflow.</p>
     <div class="downbox"><input id="url" class="url" type="url" name="media_url" inputmode="url" autocomplete="url" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="Paste a video link here…"><button class="paste" id="pasteBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="4" width="12" height="16" rx="2"/><path d="M16 4V3a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h3"/></svg><span>Paste</span></button><button class="download" id="download">Download</button></div>
-    <div class="typebar"><button class="type active" data-kind="video"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/></svg><span>Video</span><i>·</i><span id="videoTypeLabel">Free</span></button><button class="type" data-kind="audio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span>MP3 audio</span><i>·</i><span id="audioTypeLabel">format conversion</span></button></div>
+    <div class="typebar"><button class="type active" data-kind="video"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/></svg><span>Video</span><i>·</i><span id="videoTypeLabel">Free</span></button><button class="type" data-kind="audio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span>MP3 audio</span><i>·</i><span id="audioTypeLabel">Free</span></button></div>
     <div class="platforms"><span class="platform">YouTube</span><span class="platform">TikTok</span><span class="platform">Instagram</span><span class="platform">Facebook</span><span class="platform">Pinterest</span><span class="platform">X</span><span class="platform">Snapchat</span></div>
     <div id="announcement" class="announcement hidden"></div><div id="adCard" class="adcard hidden"><span id="adText"></span> <a id="adLink" target="_blank" rel="noopener">Learn more</a></div>
   </div>
@@ -85,7 +85,8 @@ main{padding-top:58px}.hero{max-width:980px}.badge{background:rgba(124,140,255,.
 <div class="toast" id="toast"></div>
 <script>
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-let configData={}, account=null, kind='video', selectedPackage=null, paypalSdkPromise=null;
+let configData={free_mode:true}, account=null, kind='video', selectedPackage=null, paypalSdkPromise=null;
+document.documentElement.classList.add('free-mode');
 let favorites=new Set(JSON.parse(localStorage.getItem('quickdl_favorites')||'[]'));
 function toast(msg,type=''){const t=$('#toast');t.textContent=msg;t.className='toast show '+type;clearTimeout(window.__toast);window.__toast=setTimeout(()=>t.className='toast',3600)}
 function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -100,7 +101,38 @@ $$('.type').forEach(b=>b.onclick=()=>{$$('.type').forEach(x=>x.classList.remove(
 $('#pasteBtn').onclick=async()=>{try{const text=await navigator.clipboard.readText();$('#url').value=text;toast(text?'Link pasted.':'Clipboard is empty.',text?'':'error')}catch{toast('Clipboard permission is unavailable. Long-press the box and choose Paste.','error')}};
 function status(title,text,pct){$('#status').classList.remove('hidden');$('#statusTitle').textContent=title;$('#statusText').textContent=text;$('#statusBar').style.width=Math.max(0,Math.min(100,pct))+'%'}
 function renderResult(x){const target=$('#historyPreview');if(!target)return;const media=x.kind==='audio'?'<audio controls autoplay preload="metadata" style="width:100%" src="'+esc(x.preview_url)+'"></audio>':'<video controls autoplay playsinline preload="metadata" style="width:100%;max-height:72vh;border-radius:14px;background:#000" poster="'+esc(x.thumbnail||'')+'" src="'+esc(x.preview_url)+'"></video>';target.innerHTML='<div class="resultcard" style="display:block;margin:0 0 16px"><div class="resultinfo"><h3>'+esc(x.title||'Your media')+'</h3><div class="meta">'+esc(x.platform||'media')+' · '+esc((x.kind||kind).toUpperCase())+'</div>'+media+'</div></div>';const player=target.querySelector('video,audio');if(player)player.addEventListener('error',()=>toast('Preview is not supported by this browser.','error'),{once:true})}
-async function startDownload(){const url=$('#url').value.trim();if(!url)return toast('Paste a media link first.','error');const btn=$('#download');btn.disabled=true;$('#result').innerHTML='';status(configData.free_mode?'Starting free download':'Checking account',configData.free_mode?'Preparing your download…':'Preparing your download…',5);try{const a=await loadAccount();if(!a.free_mode&&kind==='video'&&!a.unlimited&&Number(a.credits||0)<Number(a.video_cost||2)){await loadPackages();$('#creditsOverlay').classList.remove('hidden');status('Credits needed','Add credits to continue.',100);return}status('Starting','Creating your download job…',12);const d=await api('/api/download',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url,kind})});for(let i=0;i<360;i++){await new Promise(r=>setTimeout(r,900));const st=await api('/api/download/'+encodeURIComponent(d.job_id)+'?ts='+Date.now(),{cache:'no-store'});if(st.status==='completed'){status('Ready','Your media is ready to preview.',100);setView('history');renderResult(st);await loadAccount();await loadHistory();return}if(st.status==='failed')throw new Error(st.error||'The download could not be completed.');status(st.status==='downloading'?'Downloading':'Queued',st.status==='downloading'?'Fetching and processing your media…':'Waiting for the download worker…',Math.min(96,18+Math.floor(i/4)))}throw new Error('This download is taking longer than expected. Check History and try again.')}catch(e){status('Could not finish',e.message,100);toast(e.message,'error')}finally{btn.disabled=false}}
+async function startDownload(){
+ const url=$('#url').value.trim();
+ if(!url)return toast('Paste a media link first.','error');
+ const btn=$('#download');
+ if(btn.disabled)return;
+ btn.disabled=true;
+ $('#result').innerHTML='';
+ status('Starting free download','Preparing your download…',5);
+ try{
+  status('Starting','Creating your download job…',12);
+  const job=await api('/api/download',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url,kind})});
+  if(!job.job_id)throw new Error('The server did not return a download job. Please try again.');
+  for(let i=0;i<600;i++){
+   await new Promise(r=>setTimeout(r,1000));
+   const st=await api('/api/download/'+encodeURIComponent(job.job_id)+'?ts='+Date.now(),{cache:'no-store'});
+   if(st.status==='completed'){
+    status('Ready','Your media is ready to preview.',100);
+    setView('history');
+    renderResult(st);
+    await loadHistory();
+    return;
+   }
+   if(st.status==='failed'||st.status==='expired')throw new Error(st.error||'The download could not be completed.');
+   status(st.status==='downloading'?'Downloading':'Queued',st.status==='downloading'?'Fetching and processing your media…':'Waiting for the download worker…',Math.min(96,18+Math.floor(i/6)));
+  }
+  throw new Error('The download is taking too long. Please check History and try again.');
+ }catch(e){
+  console.error('QuickDL download failed',e);
+  status('Could not finish',e.message||'The download could not be completed.',100);
+  toast(e.message||'The download could not be completed.','error');
+ }finally{btn.disabled=false}
+}
 $('#download').onclick=startDownload;$('#url').addEventListener('keydown',e=>{if(e.key==='Enter')startDownload()});
 function relative(iso){try{const d=new Date(iso),s=(Date.now()-d)/1000;if(s<60)return 'just now';if(s<3600)return Math.floor(s/60)+'m ago';if(s<86400)return Math.floor(s/3600)+'h ago';return Math.floor(s/86400)+'d ago'}catch{return ''}}
 async function loadHistory(){try{const d=await api('/api/history?ts='+Date.now(),{cache:'no-store'});const items=d.items||[];$('#historyList').innerHTML=items.length?'<div class="grid">'+items.map(x=>'<article class="history"><div class="thumb">'+(x.thumbnail?'<img src="'+esc(x.thumbnail)+'">':'QD')+'</div><div class="hbody"><div class="htitle">'+esc(x.title)+'</div><div class="meta">'+esc(x.platform)+' · '+relative(x.created_at)+'</div><div class="hactions"><button class="small" onclick="openHistory(\\''+esc(x.job_id)+'\\')">Preview</button><button class="small" onclick="toggleFav(\\''+esc(x.job_id)+'\\')">'+(favorites.has(x.job_id)?'★':'☆')+'</button></div></div></article>').join('')+'</div>':'<div class="empty">No completed downloads yet.</div>'}catch{$('#historyList').innerHTML='<div class="empty">History is temporarily unavailable.</div>'}}
@@ -128,7 +160,7 @@ function selectPackage(id){selectedPackage=id;$$('.pkg').forEach(x=>x.classList.
 async function loadTransactions(){try{const d=await api('/api/credits/transactions?limit=10');$('#txList').innerHTML=(d.items||[]).map(x=>'<div class="tx"><span>'+esc(x.type)+' · '+(x.created_at?new Date(x.created_at).toLocaleString():'')+'</span><b class="'+(x.credits>=0?'plus':'minus')+'">'+(x.credits>=0?'+':'')+x.credits+'</b></div>').join('')||'<div class="empty">No activity yet.</div>'}catch{$('#txList').innerHTML='<div class="empty">No activity yet.</div>'}}
 async function pay(){if(!selectedPackage)return;const b=$('#paypalPayBtn');b.disabled=true;try{const c=configData;if(!c?.paypal_live_ready)throw new Error('Payments are temporarily unavailable. Please try again later.');if(!paypalSdkPromise)paypalSdkPromise=new Promise((res,rej)=>{if(window.paypal)return res();const s=document.createElement('script');s.src='https://www.paypal.com/sdk/js?client-id='+encodeURIComponent(c.paypal_client_id)+'&currency='+encodeURIComponent(c.currency||'USD')+'&intent=capture&components=buttons';s.onload=res;s.onerror=()=>rej(new Error('PayPal could not load.'));document.head.appendChild(s)});await paypalSdkPromise;$('#paypalButtons').innerHTML='';b.classList.add('hidden');window.paypal.Buttons({style:{layout:'vertical',shape:'rect',label:'paypal'},createOrder:()=>api('/paypal-api/checkout/orders/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({package_id:selectedPackage})}).then(x=>x.id),onApprove:data=>api('/paypal-api/checkout/orders/'+encodeURIComponent(data.orderID)+'/capture',{method:'POST'}).then(async()=>{await loadAccount();await loadTransactions();toast('Payment completed — credits added.');setTimeout(()=>$('#creditsOverlay').classList.add('hidden'),700)}).catch(e=>toast(e.message,'error')),onCancel:()=>{b.classList.remove('hidden');b.disabled=false},onError:e=>{console.error(e);b.classList.remove('hidden');b.disabled=false;toast('PayPal checkout failed.','error')}}).render('#paypalButtons')}catch(e){b.disabled=false;toast(e.message,'error')}}$('#paypalPayBtn').onclick=pay;
 async function config(){configData=await api('/api/public-config?ts='+Date.now(),{cache:'no-store'});if(configData.free_mode){document.documentElement.classList.add('free-mode');['.creditpill','#creditsBtn','#mobileCredits','#accountChip','#mobileAccount','#creditsFeature','#accountFeature'].forEach(sel=>{const e=document.querySelector(sel);if(e)e.style.display='none'});$('#videoTypeLabel').textContent='Free';$('#audioTypeLabel').textContent='Free';$('#heroDescription').textContent='Paste a public media link and download it instantly — no account, no credits, no payment.';}if(configData.announcement_enabled&&configData.announcement){$('#announcement').textContent=configData.announcement;$('#announcement').classList.remove('hidden')}if(configData.ads_enabled&&configData.ads_text){$('#adText').textContent=configData.ads_text;$('#adLink').textContent=configData.ads_button_text||'Learn more';if(/^https?:\/\//i.test(configData.ads_url||''))$('#adLink').href=configData.ads_url;else $('#adLink').classList.add('hidden');$('#adCard').classList.remove('hidden')}renderGoogle()}
-(async()=>{try{await config()}catch(e){console.error('config',e)}try{await loadAccount()}catch(e){console.error('account bootstrap',e);$('#accountChip').textContent='Sign in'}try{await loadHistory()}catch(e){console.error('history',e)}const h=location.hash.slice(1);if(['history','favorites'].includes(h))setView(h)})();
+(async()=>{try{await config()}catch(e){console.error('config',e)}try{await loadHistory()}catch(e){console.error('history',e)}const h=location.hash.slice(1);if(['history','favorites'].includes(h))setView(h)})();
 
 let deferredInstall=null;
 function isInstalled(){return window.matchMedia('(display-mode: standalone)').matches||window.navigator.standalone===true||document.referrer.startsWith('android-app://')}
