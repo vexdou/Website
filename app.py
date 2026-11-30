@@ -257,7 +257,7 @@ except Exception:
 
 UA = os.getenv(
     "DOWNLOADER_USER_AGENT",
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/128.0.0.0 Safari/537.36"
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/151.0.0.0 Safari/537.36"
 )
 MAX_FILE_MB = int(os.getenv("MAX_FILE_MB", "300"))
 KEEP_FILE_HOURS = float(os.getenv("KEEP_FILE_HOURS", "6"))
