@@ -822,6 +822,7 @@ def ytdlp_options(job, kind, youtube_embedded=False, youtube_client=None):
         "no_warnings": True,
         "retries": 6,
         "fragment_retries": 6,
+        "extractor_retries": 4,
         "file_access_retries": 4,
         "socket_timeout": 45,
         "concurrent_fragment_downloads": 1,
@@ -841,7 +842,7 @@ def ytdlp_options(job, kind, youtube_embedded=False, youtube_client=None):
         "sleep_interval": 1,
         "max_sleep_interval": 4,
         "overwrites": True,
-        "remote_components": "ejs:npm" if shutil.which("deno") else None,
+        "remote_components": ["ejs:npm"] if shutil.which("deno") else None,
     }
 
     # Current yt-dlp YouTube extraction works best when EJS/Node is enabled.
