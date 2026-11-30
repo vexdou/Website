@@ -533,13 +533,14 @@ def paypal_json(method, path, payload=None, request_id=None):
 
 def platform(url):
     h = hostname(url)
-    if "youtube" in h or h == "youtu.be": return "youtube"
-    if "tiktok" in h: return "tiktok"
-    if "instagram" in h or h == "instagr.am": return "instagram"
-    if "facebook" in h or h in {"fb.watch", "fb.me"}: return "facebook"
-    if "pinterest" in h or h == "pin.it": return "pinterest"
-    if h in {"x.com", "twitter.com"}: return "x"
-    if "snapchat.com" in h or h in {"snap.com"}: return "snapchat"
+    # Match subdomains and short-link hosts consistently (www, mobile, m, etc.).
+    if h == "youtube.com" or h.endswith(".youtube.com") or h == "youtu.be" or h.endswith(".youtu.be"): return "youtube"
+    if "tiktok.com" in h: return "tiktok"
+    if h == "instagram.com" or h.endswith(".instagram.com") or h == "instagr.am" or h.endswith(".instagr.am"): return "instagram"
+    if "facebook.com" in h or h == "fb.watch" or h.endswith(".fb.watch") or h == "fb.me": return "facebook"
+    if "pinterest." in h or h == "pin.it" or h.endswith(".pin.it"): return "pinterest"
+    if h in {"x.com", "twitter.com"} or h.endswith(".x.com") or h.endswith(".twitter.com"): return "x"
+    if "snapchat.com" in h or h == "snap.com": return "snapchat"
     return "web"
 
 def public_host(h):
