@@ -814,7 +814,7 @@ def public_og_video_fallback(job, url, kind, source_name):
         log.info("job=%s: %s public metadata fallback failed: %s",job,source_name,exc)
         return None
 
-def ytdlp_options(job, kind, youtube_embedded=False, youtube_client=None):
+def ytdlp_options(job, kind, youtube_embedded=False, youtube_client=None, impersonate=None):
     out = str(WORK / f"{job}.%(ext)s")
     opts = {
         "outtmpl": out,
@@ -842,6 +842,11 @@ def ytdlp_options(job, kind, youtube_embedded=False, youtube_client=None):
         "overwrites": True,
         "remote_components": ["ejs:npm"] if shutil.which("deno") else None,
     }
+
+    # Browser impersonation is a fallback for sites that block generic TLS fingerprints.
+    # TikTok is intentionally left on its own extractor-managed request profile.
+    if impersonate and curl_requests is not None:
+        opts["impersonate"] = impersonate
 
     # Default YouTube client selection is maintained by yt-dlp. Only set an
     # explicit client for isolated fallback attempts after the default fails.
@@ -923,10 +928,18 @@ def process(job, kind):
                 ytdlp_options(job, kind, youtube_client="visionos"),
                 ytdlp_options(job, kind, youtube_client="ios_producer"),
             ]
-        elif p in {"facebook", "instagram", "pinterest", "tiktok", "x", "snapchat", "web"}:
-            # Give every supported public source a second clean extractor pass after
-            # a transient HTTP/rate-limit failure. This does not bypass private/login walls.
-            attempts = [ytdlp_options(job, kind), ytdlp_options(job, kind), ytdlp_options(job, kind)]
+        elif p in {"facebook", "instagram", "pinterest", "x", "snapchat", "web"}:
+            # Retry with current browser TLS fingerprints where curl_cffi is installed.
+            # Each attempt uses a distinct request profile rather than repeating identical options.
+            attempts = [ytdlp_options(job, kind)]
+            if curl_requests is not None:
+                attempts.extend([
+                    ytdlp_options(job, kind, impersonate="chrome"),
+                    ytdlp_options(job, kind, impersonate="safari"),
+                ])
+        elif p == "tiktok":
+            # TikTok controls its own request fingerprint; do not force impersonation.
+            attempts = [ytdlp_options(job, kind), ytdlp_options(job, kind)]
         else:
             attempts = [ytdlp_options(job, kind)]
 
