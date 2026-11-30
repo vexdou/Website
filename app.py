@@ -285,7 +285,7 @@ EMAIL_PROVIDER = os.getenv("EMAIL_PROVIDER", "auto").strip().lower()
 EMAIL_AUTH_REQUIRE_VERIFICATION = os.getenv("EMAIL_AUTH_REQUIRE_VERIFICATION", "false").lower() in {"1","true","yes","on"}
 AUTH_CODE_MINUTES = max(5, int(os.getenv("AUTH_CODE_MINUTES", "10")))
 PAYPAL_TOKEN_CACHE = {"token": None, "expires_at": 0}
-WORKER_HEARTBEAT = {"started_at": None, "last_loop": None, "last_job": None, "last_error": None, "jobs_completed": 0, "jobs_failed": 0}
+WORKER_HEARTBEAT = {"started_at": None, "last_loop": None, "last_job": None, "last_error": None, "last_job_error": None, "last_job_error_at": None, "jobs_completed": 0, "jobs_failed": 0}
 CREDIT_PACKAGES = {
     "starter": {"name": "Starter", "credits": 100, "price": "1.99", "badge": ""},
     "popular": {"name": "Popular", "credits": 500, "price": "6.99", "badge": "Most popular"},
@@ -1028,6 +1028,8 @@ def process(job, kind):
             db.close()
 
     except Exception as exc:
+        WORKER_HEARTBEAT["last_job_error"] = f"{type(exc).__name__}: {exc}"[:500]
+        WORKER_HEARTBEAT["last_job_error_at"] = datetime.now(timezone.utc).isoformat()
         log.exception("job=%s failed", job)
         mark_failed(job, exc)
         cleanup_job(job)
@@ -1065,22 +1067,31 @@ def cleanup_old():
 
 def worker_loop():
     WORKER_HEARTBEAT["started_at"] = datetime.now(timezone.utc).isoformat()
-    recover_stuck()
     last = 0
+    recovered = False
     while True:
         try:
+            # Never let a temporary database outage permanently kill the worker.
+            # Retry startup recovery until the database is reachable.
+            if not recovered:
+                recover_stuck()
+                recovered = True
+                log.info("download worker recovery completed")
             if time.time() - last > 600:
-                cleanup_old(); last = time.time()
+                cleanup_old()
+                last = time.time()
             WORKER_HEARTBEAT["last_loop"] = datetime.now(timezone.utc).isoformat()
             item = claim_one()
             if item:
                 WORKER_HEARTBEAT["last_job"] = item[0]
                 process(*item)
                 WORKER_HEARTBEAT["jobs_completed"] += 1
-            else: time.sleep(float(os.getenv("WORKER_POLL_SECONDS", "0.7")))
+            else:
+                time.sleep(max(0.2, float(os.getenv("WORKER_POLL_SECONDS", "0.7"))))
         except Exception as exc:
             WORKER_HEARTBEAT["last_error"] = f"{type(exc).__name__}: {exc}"[:500]
-            log.exception("worker error"); time.sleep(2)
+            log.exception("worker error; retrying")
+            time.sleep(max(2, float(os.getenv("WORKER_ERROR_RETRY_SECONDS", "5"))))
 
 @asynccontextmanager
 async def lifespan(app):
@@ -1399,7 +1410,26 @@ def public_diagnostics():
         db.execute(select(Download.id).limit(1)); checks["downloads"] = True
         db.execute(select(CreditAccount.id).limit(1)); checks["credits"] = True
         db.execute(select(AdminSetting.key).limit(1)); checks["settings"] = True
-        return {"ok": all(checks.values()), "version": "36.0.0", "checks": checks, "worker_started": bool(WORKER_HEARTBEAT.get("started_at")), "worker_last_error": WORKER_HEARTBEAT.get("last_error")}
+        return {
+            "ok": all(checks.values()),
+            "version": "36.0.0",
+            "checks": checks,
+            "runtime": {
+                "yt_dlp": getattr(yt_dlp.version, "__version__", "unknown"),
+                "deno": bool(shutil.which("deno")),
+                "ffmpeg": bool(shutil.which("ffmpeg")),
+                "work_dir_writable": os.access(WORK, os.W_OK),
+            },
+            "worker_started": bool(WORKER_HEARTBEAT.get("started_at")),
+            "worker_started_at": WORKER_HEARTBEAT.get("started_at"),
+            "worker_last_loop": WORKER_HEARTBEAT.get("last_loop"),
+            "worker_last_job": WORKER_HEARTBEAT.get("last_job"),
+            "worker_jobs_completed": WORKER_HEARTBEAT.get("jobs_completed"),
+            "worker_jobs_failed": WORKER_HEARTBEAT.get("jobs_failed"),
+            "worker_last_error": WORKER_HEARTBEAT.get("last_error"),
+            "worker_last_job_error": WORKER_HEARTBEAT.get("last_job_error"),
+            "worker_last_job_error_at": WORKER_HEARTBEAT.get("last_job_error_at"),
+        }
     except Exception as exc:
         log.exception("public diagnostics failed")
         return JSONResponse(status_code=503, content={"ok": False, "version": "36.0.0", "checks": checks, "worker_started": bool(WORKER_HEARTBEAT.get("started_at")), "error": "database_or_schema_unavailable"})
