@@ -2278,7 +2278,9 @@ def require_admin(request: Request):
     if not admin_ok(request): raise HTTPException(401, "Admin authentication required")
 
 def admin_file(name):
-    return FileResponse(BASE / "templates" / name)
+    # Avoid stale cached admin HTML after deployments; otherwise mobile browsers
+    # can keep running an older script even when the server has been fixed.
+    return FileResponse(BASE / "templates" / name, headers={"Cache-Control": "no-store, max-age=0"})
 
 @app.get("/api/admin/system")
 def admin_system(request: Request):
@@ -2294,6 +2296,7 @@ def admin_system(request: Request):
             "yt_dlp":getattr(yt_dlp,"version",{}).get("version") if isinstance(getattr(yt_dlp,"version",None),dict) else str(getattr(yt_dlp,"version","unknown")),
             "ffmpeg":shutil.which("ffmpeg") or "missing",
             "node":shutil.which("node") or "missing",
+            "deno":shutil.which("deno") or "missing",
             "work_dir":str(WORK),
             "work_exists":WORK.exists(),
             "worker":WORKER_HEARTBEAT,
