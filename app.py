@@ -853,8 +853,15 @@ def ytdlp_options(job, kind, youtube_embedded=False, youtube_client=None, impers
     if youtube_client:
         opts["extractor_args"] = {"youtube": {"player_client": [youtube_client]}}
     cookie_file = os.getenv("YTDLP_COOKIES_FILE", "").strip()
-    if cookie_file and Path(cookie_file).is_file():
-        opts["cookiefile"] = cookie_file
+    if cookie_file:
+        cookie_path = Path(cookie_file).expanduser()
+        try:
+            if cookie_path.is_file() and os.access(cookie_path, os.R_OK) and cookie_path.stat().st_size > 0:
+                opts["cookiefile"] = str(cookie_path)
+            else:
+                log.warning("YTDLP_COOKIES_FILE is configured but the cookie file is missing, unreadable, or empty")
+        except OSError:
+            log.exception("Could not inspect the configured YouTube cookies file")
 
     if kind == "audio":
         opts["postprocessors"] = [{
@@ -924,7 +931,11 @@ def process(job, kind):
         if p == "youtube":
             # Shorts are normal YouTube URLs to yt-dlp; these public clients give
             # the extractor a few independent ways to resolve Shorts/Reels-style URLs.
+            # Cookie-authenticated YouTube sessions are best tried with the
+            # web player client first. Keep the default extractor and alternate
+            # public clients as fallbacks for videos that do not need sign-in.
             attempts = [
+                ytdlp_options(job, kind, youtube_client="web"),
                 ytdlp_options(job, kind),
                 ytdlp_options(job, kind, youtube_client="tv_samsung"),
                 ytdlp_options(job, kind, youtube_client="visionos"),
