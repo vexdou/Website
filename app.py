@@ -829,15 +829,12 @@ def ytdlp_options(job, kind, youtube_embedded=False, youtube_client=None):
         "skip_unavailable_fragments": True,
         "restrictfilenames": True,
         "windowsfilenames": True,
-        "http_headers": {
-            "User-Agent": UA,
-            "Accept-Language": "en-US,en;q=0.9",
-        },
+        # Let each yt-dlp extractor supply its own current headers and request
+        # handler. A single global Chrome fingerprint breaks several platforms.
         "format": "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b" if kind == "video" else "ba/b",
         "merge_output_format": "mp4" if kind == "video" else None,
         "max_filesize": int(setting_get("max_file_mb") or MAX_FILE_MB) * 1024 * 1024,
         "js_runtimes": ({"deno": {}} if shutil.which("deno") else ({"node": {}} if shutil.which("node") else None)),
-        "impersonate": "chrome" if curl_requests is not None else None,
         "sleep_interval_requests": 1,
         "sleep_interval": 1,
         "max_sleep_interval": 4,
@@ -845,13 +842,13 @@ def ytdlp_options(job, kind, youtube_embedded=False, youtube_client=None):
         "remote_components": ["ejs:npm"] if shutil.which("deno") else None,
     }
 
-    # Current yt-dlp YouTube extraction works best when EJS/Node is enabled.
-    # We try several public clients rather than assuming one client works forever.
-    if youtube_embedded:
-        client = youtube_client or "web_embedded"
-        opts["extractor_args"] = {"youtube": {"player_client": [client]}}
-    elif youtube_client:
+    # Default YouTube client selection is maintained by yt-dlp. Only set an
+    # explicit client for isolated fallback attempts after the default fails.
+    if youtube_client:
         opts["extractor_args"] = {"youtube": {"player_client": [youtube_client]}}
+    cookie_file = os.getenv("YTDLP_COOKIES_FILE", "").strip()
+    if cookie_file and Path(cookie_file).is_file():
+        opts["cookiefile"] = cookie_file
 
     if kind == "audio":
         opts["postprocessors"] = [{
@@ -921,9 +918,9 @@ def process(job, kind):
             # the extractor a few independent ways to resolve Shorts/Reels-style URLs.
             attempts = [
                 ytdlp_options(job, kind),
-                ytdlp_options(job, kind, youtube_embedded=True, youtube_client="web_embedded"),
-                ytdlp_options(job, kind, youtube_embedded=True, youtube_client="web_safari"),
-                ytdlp_options(job, kind, youtube_embedded=True, youtube_client="android"),
+                ytdlp_options(job, kind, youtube_client="tv_samsung"),
+                ytdlp_options(job, kind, youtube_client="visionos"),
+                ytdlp_options(job, kind, youtube_client="ios_producer"),
             ]
         elif p in {"facebook", "instagram", "pinterest", "tiktok", "x", "snapchat", "web"}:
             # Give every supported public source a second clean extractor pass after
@@ -932,17 +929,7 @@ def process(job, kind):
         else:
             attempts = [ytdlp_options(job, kind)]
 
-        # TikTok actively changes its request fingerprint checks. Do not force
-        # QuickDL's old global Chrome 128 User-Agent or curl_cffi impersonation
-        # onto TikTok requests: those overrides can conflict with yt-dlp's
-        # current TikTok extractor headers/challenge handling. Let yt-dlp choose
-        # the request headers and handler it currently supports.
-        if p == "tiktok":
-            for opts in attempts:
-                opts.pop("http_headers", None)
-                opts.pop("impersonate", None)
-
-        last_exc = None
+tiktok override block        last_exc = None
         info = None
 
         for attempt_no, opts in enumerate(attempts):
@@ -1224,7 +1211,7 @@ def serialize(row):
         "thumbnail": row.thumbnail, "url": row.url, "platform": platform(row.url),
         "created_at": row.created_at.isoformat() if row.created_at else None,
         "download_url": f"/api/file/{row.job_id}" if ready else None,
-        "preview_url": f"/api/file/{row.job_id}" if ready else None,
+        "preview_url": f"/api/preview/{row.job_id}" if ready else None,
         "content_type": row.content_type,
         "error": row.error if status != "expired" else "This file is no longer stored on the server."
     }
@@ -1385,6 +1372,29 @@ def preview(job: str, request: Request, vexdou_visitor: str | None = Cookie(defa
     finally:
         db.close()
 
+@app.get("/api/preview/{job}")
+def preview_file(job: str, request: Request, vexdou_visitor: str | None = Cookie(default=None)):
+    """Stream a completed media file inline for in-page playback."""
+    visitor = _visitor_from(request, vexdou_visitor)
+    db = Session()
+    try:
+        row = db.scalar(select(Download).where(
+            Download.job_id == job, Download.visitor_id == visitor, Download.status == "completed"
+        ))
+        if not row or not row.filename:
+            raise HTTPException(404, "Preview not found")
+        path = WORK / row.filename
+        if not path.exists():
+            raise HTTPException(410, "This preview has expired")
+        return FileResponse(
+            path,
+            media_type=row.content_type or "application/octet-stream",
+            headers={"Content-Disposition": f'inline; filename="{path.name}"',
+                     "Accept-Ranges": "bytes", "Cache-Control": "private,max-age=3600"},
+        )
+    finally:
+        db.close()
+
 @app.get("/api/file/{job}")
 def file(job: str, request: Request, vexdou_visitor: str | None = Cookie(default=None)):
     visitor = _visitor_from(request, vexdou_visitor)
@@ -1422,11 +1432,13 @@ def public_diagnostics():
         db.execute(select(AdminSetting.key).limit(1)); checks["settings"] = True
         return {
             "ok": all(checks.values()),
-            "version": "36.0.0",
+            "version": "36.1.0",
             "checks": checks,
             "runtime": {
                 "yt_dlp": getattr(yt_dlp.version, "__version__", "unknown"),
                 "deno": bool(shutil.which("deno")),
+                "node": bool(shutil.which("node")),
+                "cookies_file_configured": bool(os.getenv("YTDLP_COOKIES_FILE", "").strip() and Path(os.getenv("YTDLP_COOKIES_FILE", "").strip()).is_file()),
                 "ffmpeg": bool(shutil.which("ffmpeg")),
                 "work_dir_writable": os.access(WORK, os.W_OK),
             },
@@ -2405,9 +2417,9 @@ def admin_errors(request: Request, limit: int = 100):
     try:
         items=[]
         for r in db.scalars(select(AppError).order_by(AppError.created_at.desc()).limit(limit)).all():
-            items.append({"reference":r.reference,"type":"application","method":r.method,"path":r.path,"status":r.status,"error":r.message,"error_type":r.error_type,"created_at":r.created_at.isoformat() if r.created_at else None})
+            items.append({"reference":r.reference,"type":"application","method":r.method,"path":r.path,"url":r.path,"platform":"application","status":r.status,"error":r.message,"error_type":r.error_type,"created_at":r.created_at.isoformat() if r.created_at else None})
         for r in db.scalars(select(Download).where(Download.status=="failed").order_by(Download.created_at.desc()).limit(limit)).all():
-            items.append({"reference":r.job_id,"type":"download","method":"WORKER","path":r.url,"status":500,"error":r.error or "Download failed","error_type":"DownloadError","created_at":r.created_at.isoformat() if r.created_at else None})
+            items.append({"reference":r.job_id,"type":"download","method":"WORKER","path":r.url,"url":r.url,"platform":platform(r.url),"status":500,"error":r.error or "Download failed","error_type":"DownloadError","created_at":r.created_at.isoformat() if r.created_at else None})
         items.sort(key=lambda x:x.get("created_at") or "", reverse=True)
         return {"items":items[:limit]}
     finally: db.close()
