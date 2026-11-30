@@ -2,7 +2,7 @@ fastapi
 uvicorn[standard]
 sqlalchemy
 psycopg2-binary
-yt-dlp
+yt-dlp[default]
 requests
 curl-cffi
 pydantic
