@@ -25,8 +25,8 @@ jobs:
           import re
           from pathlib import Path
           html = Path("templates/index.html").read_text()
-          scripts = re.findall(r"<script(?:\\s[^>]*)?>(.*?)</script>", html, re.S)
-          inline = "\\n;\\n".join(s for s in scripts if s.strip())
+          scripts = re.findall(r"<script(?:\s[^>]*)?>(.*?)</script>", html, re.S)
+          inline = "\n;\n".join(s for s in scripts if s.strip())
           Path("/tmp/quickdl-inline.js").write_text(inline)
           print(f"Checking {len(scripts)} script blocks")
           PY
