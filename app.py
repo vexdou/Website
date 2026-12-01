@@ -2553,8 +2553,8 @@ DEFAULT_SETTINGS = {
     "whatsapp_support_phone": "+252907868526",
     "owner_name": "Mohamet Abdirahman Osman Ahmet",
     "owner_title": "CEO & Owner of QuickDL",
-    "app_version_name": "1.1.0",
-    "app_version_code": "11",
+    "app_version_name": "1.1.1",
+    "app_version_code": "12",
     "app_release_notes": "Updated DL-Tavort launcher icon, improved YouTube format handling, and stability fixes.",
     "app_force_update": "false",
     "app_download_url": "https://quickdl.site/download/DL-Tavort.apk",
@@ -2585,19 +2585,19 @@ def setting_bool(key, db=None):
     return setting_get(key, db).lower() in {"1", "true", "yes", "on"}
 
 def sync_app_release_manifest():
-    """Publish the signed DL-Tavort 1.1.0 APK to existing installations."""
+    """Publish the signed DL-Tavort 1.1.1 APK to existing installations."""
     db = Session()
     try:
-        marker = db.get(AdminSetting, "app_manifest_1_1_0_synced")
+        marker = db.get(AdminSetting, "app_manifest_1_1_1_synced")
         current = db.get(AdminSetting, "app_version_code")
         try:
             current_code = int(current.value) if current else 0
         except (TypeError, ValueError):
             current_code = 0
-        if marker is None or current_code < 11:
+        if marker is None or current_code < 12:
             values = {
-                "app_version_name": "1.1.0",
-                "app_version_code": "11",
+                "app_version_name": "1.1.1",
+                "app_version_code": "12",
                 "app_release_notes": "Updated DL-Tavort launcher icon, improved YouTube format handling, and stability fixes.",
                 "app_download_url": "https://quickdl.site/download/DL-Tavort.apk",
             }
@@ -2609,7 +2609,7 @@ def sync_app_release_manifest():
                 else:
                     db.add(AdminSetting(key=key, value=value))
             if marker is None:
-                db.add(AdminSetting(key="app_manifest_1_1_0_synced", value="true"))
+                db.add(AdminSetting(key="app_manifest_1_1_1_synced", value="true"))
             db.commit()
     except Exception:
         db.rollback()
