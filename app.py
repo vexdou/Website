@@ -1034,6 +1034,8 @@ def process(job, kind):
         db.close()
 
     p = platform(url)
+    info = None
+    attempts = []
 
     try:
         # Prefer Apify for YouTube. This avoids depending on YouTube cookies,
@@ -1095,7 +1097,6 @@ def process(job, kind):
             attempts = [ytdlp_options(job, kind)]
 
         last_exc = None
-        info = None
 
         for attempt_no, opts in enumerate(attempts):
             try:
