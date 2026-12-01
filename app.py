@@ -1186,6 +1186,7 @@ def home(request: Request):
 def download_dl_tavort_apk():
     """Proxy the official APK through QuickDL so browsers see quickdl.site as the download source."""
     upstream_url = "https://github.com/vexdou/Website-app/releases/latest/download/DL-Tavort.apk"
+    upstream = None
     try:
         upstream = requests.get(
             upstream_url,
@@ -1196,10 +1197,11 @@ def download_dl_tavort_apk():
         )
         upstream.raise_for_status()
     except requests.RequestException:
-        try:
-            upstream.close()
-        except Exception:
-            pass
+        if upstream is not None:
+            try:
+                upstream.close()
+            except Exception:
+                pass
         raise HTTPException(status_code=502, detail="DL-Tavort APK is temporarily unavailable. Please try again shortly.")
 
     def apk_stream():
