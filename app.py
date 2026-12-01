@@ -1184,25 +1184,55 @@ def home(request: Request):
 @app.get("/download/DL-Tavort.apk")
 @app.get("/download/dl-tavort.apk")
 def download_dl_tavort_apk():
-    """Proxy the official APK through QuickDL so browsers see quickdl.site as the download source."""
+    """Stream the private DL-Tavort release through QuickDL."""
     upstream_url = "https://github.com/vexdou/Website-app/releases/latest/download/DL-Tavort.apk"
+    github_token = (
+        os.getenv("GITHUB_TOKEN")
+        or os.getenv("GH_TOKEN")
+        or os.getenv("GITHUB_PAT")
+        or os.getenv("GH_PAT")
+    )
+    if not github_token:
+        log.error("DL-Tavort APK proxy is missing GITHUB_TOKEN: Website-app is a private GitHub repository")
+        raise HTTPException(
+            status_code=503,
+            detail="DL-Tavort download is not configured yet. Add GITHUB_TOKEN to the Render service environment.",
+        )
+
     upstream = None
+    request_headers = {
+        "User-Agent": "QuickDL-DL-Tavort-Downloader/1.1",
+        "Authorization": f"Bearer {github_token}",
+        "Accept": "application/octet-stream",
+    }
     try:
         upstream = requests.get(
             upstream_url,
             stream=True,
             allow_redirects=True,
             timeout=(20, 240),
-            headers={"User-Agent": "QuickDL-DL-Tavort-Downloader/1.0"},
+            headers=request_headers,
         )
+        if upstream.status_code in (401, 403, 404):
+            log.error(
+                "DL-Tavort GitHub release request failed: status=%s; check GITHUB_TOKEN permissions and latest release asset name",
+                upstream.status_code,
+            )
         upstream.raise_for_status()
-    except requests.RequestException:
+        content_type = (upstream.headers.get("Content-Type") or "").lower()
+        if "text/html" in content_type:
+            raise requests.RequestException("GitHub returned an HTML page instead of the APK asset")
+    except requests.RequestException as exc:
+        log.exception("DL-Tavort APK upstream request failed: %s", exc)
         if upstream is not None:
             try:
                 upstream.close()
             except Exception:
                 pass
-        raise HTTPException(status_code=502, detail="DL-Tavort APK is temporarily unavailable. Please try again shortly.")
+        raise HTTPException(
+            status_code=502,
+            detail="GitHub could not provide the DL-Tavort APK. Check the Render GITHUB_TOKEN and GitHub release asset.",
+        ) from exc
 
     def apk_stream():
         try:
@@ -1214,7 +1244,7 @@ def download_dl_tavort_apk():
 
     headers = {
         "Content-Disposition": 'attachment; filename="DL-Tavort.apk"',
-        "Cache-Control": "public, max-age=300",
+        "Cache-Control": "private, max-age=300",
         "X-Content-Type-Options": "nosniff",
     }
     if upstream.headers.get("Content-Length"):
