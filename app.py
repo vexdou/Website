@@ -950,12 +950,17 @@ def apify_youtube_item(url, quality="720p"):
         return None
     response = requests.post(
         APIFY_YOUTUBE_ACTOR_URL,
-        params={"token": token, "timeout": 240},
         json={"videos": [{"url": url}], "quality": quality, "format": "mp4"},
-        headers={"Content-Type": "application/json"},
-        timeout=(20, 260),
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {token}",
+        },
+        timeout=(20, 300),
     )
-    response.raise_for_status()
+    if not response.ok:
+        # Never include the token or full request URL in logs/errors.
+        detail = re.sub(r"(?i)(apify_api_[A-Za-z0-9_-]+)", "[REDACTED]", response.text or "")[:600]
+        raise RuntimeError(f"Apify actor HTTP {response.status_code}: {detail}")
     data = response.json()
     if isinstance(data, dict):
         data = [data]
