@@ -2388,9 +2388,9 @@ DEFAULT_SETTINGS = {
     "whatsapp_support_phone": "+252907868526",
     "owner_name": "Mohamet Abdirahman Osman Ahmet",
     "owner_title": "CEO & Owner of QuickDL",
-    "app_version_name": "1.0.2",
-    "app_version_code": "3",
-    "app_release_notes": "A refreshed Tavort experience with smoother navigation, performance improvements and fixes.",
+    "app_version_name": "1.0.4",
+    "app_version_code": "5",
+    "app_release_notes": "Improved update delivery, stability, and download experience.",
     "app_force_update": "false",
     "app_download_url": "https://quickdl.site/download/DL-Tavort.apk",
     "blocked_countries": "",
@@ -2480,7 +2480,7 @@ async def enforce_cloudflare_access_blocks(request: Request, call_next):
     """Enforce admin-managed IP/country lists only behind trusted Cloudflare proxy headers."""
     path = request.url.path
     host = (request.url.hostname or "").lower()
-    if admin_ok(request) or path.startswith("/admin") or path.startswith("/api/admin") or (host == "102admin.quickdl.site" and path == "/"):
+    if admin_ok(request) or path.startswith("/admin") or path.startswith("/api/admin"):
         return await call_next(request)
     if os.getenv("TRUST_CLOUDFLARE_HEADERS", "").strip().lower() not in {"1", "true", "yes"}:
         return await call_next(request)
@@ -2488,7 +2488,7 @@ async def enforce_cloudflare_access_blocks(request: Request, call_next):
     # trust arbitrary X-Forwarded-For or country headers from direct clients.
     client_ip = (request.headers.get("cf-connecting-ip") or "").strip()
     country = (request.headers.get("cf-ipcountry") or "").strip().upper()
-    blocked_ips = [x.strip() for x in setting_get("blocked_ips").splitlines() if x.strip()]
+    blocked_ips = [x.strip() for x in setting_get("blocked_ips").replace(",", "\n").splitlines() if x.strip()]
     blocked_countries = {x.strip().upper() for x in setting_get("blocked_countries").replace(",", "\n").splitlines() if x.strip()}
     try:
         parsed_ip = ipaddress.ip_address(client_ip) if client_ip else None
@@ -2585,7 +2585,7 @@ def admin_login(data: AdminLogin):
         token,
         max_age=43200,
         httponly=True,
-        secure=False,
+        secure=True,
         samesite="strict",
         path="/",
     )
@@ -2869,6 +2869,24 @@ def admin_message_status(data: AdminMessageAction, request: Request):
         return {"ok":True}
     finally: db.close()
 
+@app.get("/api/admin/access-status")
+def admin_access_status(request: Request):
+    require_admin(request)
+    countries = sorted({x.strip().upper() for x in setting_get("blocked_countries").replace(",", "\n").splitlines() if re.fullmatch(r"[A-Za-z]{2}", x.strip())})
+    ips = sorted({x.strip() for x in setting_get("blocked_ips").replace(",", "\n").splitlines() if x.strip()})
+    proxy_enabled = os.getenv("TRUST_CLOUDFLARE_HEADERS", "").strip().lower() in {"1", "true", "yes"}
+    has_cf_headers = bool(request.headers.get("cf-ipcountry") and request.headers.get("cf-connecting-ip"))
+    return {
+        "enforcement_enabled": proxy_enabled and has_cf_headers,
+        "cloudflare_trust_enabled": proxy_enabled,
+        "cloudflare_headers_detected": has_cf_headers,
+        "current_country": (request.headers.get("cf-ipcountry") or "").upper() or None,
+        "blocked_countries": countries,
+        "blocked_ips": ips,
+        "blocked_country_count": len(countries),
+        "blocked_ip_count": len(ips),
+    }
+
 @app.post("/api/admin/settings")
 def admin_settings(data: AdminSettingUpdate, request: Request):
     require_admin(request); allowed_keys=set(DEFAULT_SETTINGS); db=Session()
@@ -2877,6 +2895,30 @@ def admin_settings(data: AdminSettingUpdate, request: Request):
         for key,val in data.settings.items():
             if key not in allowed_keys: continue
             val=str(val)[:2000]
+            if key == "blocked_countries":
+                codes = []
+                for item in val.replace(",", "\n").splitlines():
+                    code = item.strip().upper()
+                    if not code:
+                        continue
+                    if not re.fullmatch(r"[A-Z]{2}", code) or code in {"XX", "T1"}:
+                        raise HTTPException(422, f"Invalid country code: {code}. Use ISO-2 codes such as US, ET or SO.")
+                    if code not in codes:
+                        codes.append(code)
+                val = "\n".join(codes)
+            elif key == "blocked_ips":
+                entries = []
+                for item in val.replace(",", "\n").splitlines():
+                    entry = item.strip()
+                    if not entry:
+                        continue
+                    try:
+                        normalized = str(ipaddress.ip_network(entry, strict=False))
+                    except ValueError:
+                        raise HTTPException(422, f"Invalid IP address or CIDR: {entry}")
+                    if normalized not in entries:
+                        entries.append(normalized)
+                val = "\n".join(entries)
             row=db.get(AdminSetting,key)
             if row: row.value=val; row.updated_at=datetime.now(timezone.utc)
             else: db.add(AdminSetting(key=key,value=val))
