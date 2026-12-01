@@ -1470,6 +1470,83 @@ def reserve_download_job(visitor_id, job_id, url, kind, cost):
             db.close()
     raise last_exc or RuntimeError("Unable to reserve download")
 
+class YouTubePrepareRequest(BaseModel):
+    url: str
+
+@app.post("/api/youtube/prepare")
+def prepare_youtube_direct(request_data: YouTubePrepareRequest, request: Request):
+    """Resolve direct, progressive YouTube streams for long-form videos only.
+
+    The server returns metadata and short-lived source URLs; it never downloads
+    or proxies the media bytes. Only muxed HTTP(S) formats (video + audio in one
+    stream) are returned so Android can save the original file directly.
+    """
+    url = str(request_data.url).strip()
+    if not allowed(url) or platform(url) != "youtube":
+        raise HTTPException(400, "Please provide a valid public YouTube video URL.")
+    token = uuid.uuid4().hex
+    info = None
+    last_error = None
+    for client in ("web", None, "tv_samsung"):
+        opts = ytdlp_options(token, "video", youtube_client=client)
+        opts["skip_download"] = True
+        opts["noplaylist"] = True
+        opts["format"] = "best"
+        try:
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                info = ydl.extract_info(url, download=False)
+            if info:
+                break
+        except Exception as exc:
+            last_error = exc
+            log.warning("YouTube direct metadata attempt failed client=%s: %s", client or "default", exc)
+    if not info:
+        raise HTTPException(502, "YouTube could not provide video information. Please try again later.")
+    duration = int(info.get("duration") or 0)
+    if duration <= 1200:
+        raise HTTPException(400, "Direct large-video mode is only for YouTube videos longer than 20 minutes.")
+    formats = []
+    seen = set()
+    for item in info.get("formats") or []:
+        media_url = item.get("url")
+        protocol = str(item.get("protocol") or "")
+        height = int(item.get("height") or 0)
+        if (not media_url or not media_url.startswith("https://")
+                or protocol not in {"https", "http"}
+                or item.get("vcodec") in (None, "none")
+                or item.get("acodec") in (None, "none")
+                or not height or height > 1080):
+            continue
+        ext = str(item.get("ext") or "")
+        if ext not in {"mp4", "webm"}:
+            continue
+        key = (height, ext)
+        if key in seen:
+            continue
+        seen.add(key)
+        size = item.get("filesize") or item.get("filesize_approx")
+        formats.append({
+            "format_id": str(item.get("format_id") or ""),
+            "quality": f"{height}p",
+            "height": height,
+            "ext": ext,
+            "filesize": int(size) if size else None,
+            "url": media_url,
+            "headers": info.get("http_headers") or item.get("http_headers") or {},
+        })
+    formats.sort(key=lambda x: (x["height"], x["ext"] == "mp4"), reverse=True)
+    if not formats:
+        raise HTTPException(422, "YouTube did not provide a direct video-with-audio stream up to 1080p for this video. Try another video.")
+    return {
+        "ok": True,
+        "platform": "youtube",
+        "title": re.sub(r"\\s+", " ", info.get("title") or "YouTube video").strip()[:180],
+        "duration": duration,
+        "thumbnail": info.get("thumbnail"),
+        "formats": formats,
+        "delivery": "direct",
+    }
+
 @app.post("/api/download")
 def create_download(req: DownloadRequest, request: Request, vexdou_visitor: str | None = Cookie(default=None)):
     if setting_bool("maintenance"):
