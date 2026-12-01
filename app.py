@@ -1504,7 +1504,7 @@ def prepare_youtube_direct(request_data: YouTubePrepareRequest, request: Request
         raise HTTPException(502, "YouTube could not provide video information. Please try again later.")
     duration = int(info.get("duration") or 0)
     if duration <= 1200:
-        raise HTTPException(400, "Direct large-video mode is only for YouTube videos longer than 20 minutes.")
+        return {"ok": True, "direct": False, "duration": duration, "reason": "short_video"}
     formats = []
     seen = set()
     for item in info.get("formats") or []:
