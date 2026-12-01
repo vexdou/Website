@@ -2380,6 +2380,11 @@ DEFAULT_SETTINGS = {
     "whatsapp_support_phone": "+252907868526",
     "owner_name": "Mohamet Abdirahman Osman Ahmet",
     "owner_title": "CEO & Owner of QuickDL",
+    "app_version_name": "1.0.1",
+    "app_version_code": "2",
+    "app_release_notes": "A refreshed Tavort experience with smoother navigation, performance improvements and fixes.",
+    "app_force_update": "false",
+    "app_download_url": "https://quickdl.site/download/DL-Tavort.apk",
 }
 
 def setting_get(key, db=None):
@@ -2552,6 +2557,24 @@ def admin_logout(request: Request):
     out.delete_cookie(ADMIN_COOKIE, path="/")
     audit("admin_logout", "Admin session ended")
     return out
+
+@app.get("/api/app/update")
+def public_app_update():
+    """Public, minimal update manifest consumed by the native Android app."""
+    try:
+        code = max(1, int(setting_get("app_version_code") or "1"))
+    except (TypeError, ValueError):
+        code = 1
+    url = setting_get("app_download_url") or "https://quickdl.site/download/DL-Tavort.apk"
+    if not url.startswith("https://"):
+        url = "https://quickdl.site/download/DL-Tavort.apk"
+    return {
+        "version_name": setting_get("app_version_name") or "1.0.0",
+        "version_code": code,
+        "release_notes": setting_get("app_release_notes") or "Performance improvements and bug fixes.",
+        "force_update": setting_bool("app_force_update"),
+        "download_url": url,
+    }
 
 @app.get("/api/admin/overview")
 def admin_overview(request: Request):
