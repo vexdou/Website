@@ -2540,8 +2540,8 @@ async def enforce_cloudflare_access_blocks(request: Request, call_next):
     path = request.url.path
     if admin_ok(request) or path.startswith("/admin") or path.startswith("/api/admin"):
         return await call_next(request)
-    blocked_ips = [x.strip() for x in setting_get("blocked_ips").replace(",", "\\n").splitlines() if x.strip()]
-    blocked_countries = {x.strip().upper() for x in setting_get("blocked_countries").replace(",", "\\n").splitlines() if x.strip()}
+    blocked_ips = [x.strip() for x in setting_get("blocked_ips").replace(",", "\n").splitlines() if x.strip()]
+    blocked_countries = {x.strip().upper() for x in setting_get("blocked_countries").replace(",", "\n").splitlines() if x.strip()}
     trust_cf = os.getenv("TRUST_CLOUDFLARE_HEADERS", "").strip().lower() in {"1", "true", "yes"}
     client_ip = (request.headers.get("cf-connecting-ip") if trust_cf else "") or ""
     if not client_ip:
