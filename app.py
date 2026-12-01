@@ -1171,6 +1171,8 @@ def _set_visitor_cookie(response, visitor):
 
 @app.get("/")
 def home(request: Request):
+    if request.url.hostname == "app.quickdl.site":
+        return android_download_page()
     if "setting_bool" in globals() and setting_bool("maintenance"):
         out = FileResponse(BASE / "templates" / "maintenance.html")
     else:
