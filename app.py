@@ -2395,6 +2395,8 @@ DEFAULT_SETTINGS = {
     "app_release_notes": "A refreshed Tavort experience with smoother navigation, performance improvements and fixes.",
     "app_force_update": "false",
     "app_download_url": "https://quickdl.site/download/DL-Tavort.apk",
+    "blocked_countries": "",
+    "blocked_ips": "",
 }
 
 def setting_get(key, db=None):
@@ -2474,6 +2476,36 @@ def admin_ok(request: Request):
 
 def require_admin(request: Request):
     if not admin_ok(request): raise HTTPException(401, "Admin authentication required")
+
+@app.middleware("http")
+async def enforce_cloudflare_access_blocks(request: Request, call_next):
+    """Enforce admin-managed IP/country lists only behind trusted Cloudflare proxy headers."""
+    path = request.url.path
+    host = (request.url.hostname or "").lower()
+    if admin_ok(request) or path.startswith("/admin") or path.startswith("/api/admin") or (host == "102admin.quickdl.site" and path == "/"):
+        return await call_next(request)
+    if os.getenv("TRUST_CLOUDFLARE_HEADERS", "").strip().lower() not in {"1", "true", "yes"}:
+        return await call_next(request)
+    # Cloudflare overwrites these headers when it proxies the request. Do not
+    # trust arbitrary X-Forwarded-For or country headers from direct clients.
+    client_ip = (request.headers.get("cf-connecting-ip") or "").strip()
+    country = (request.headers.get("cf-ipcountry") or "").strip().upper()
+    blocked_ips = [x.strip() for x in setting_get("blocked_ips").splitlines() if x.strip()]
+    blocked_countries = {x.strip().upper() for x in setting_get("blocked_countries").replace(",", "\n").splitlines() if x.strip()}
+    try:
+        parsed_ip = ipaddress.ip_address(client_ip) if client_ip else None
+    except ValueError:
+        parsed_ip = None
+    if parsed_ip:
+        for entry in blocked_ips:
+            try:
+                if parsed_ip in ipaddress.ip_network(entry, strict=False):
+                    return JSONResponse({"detail": "Access from this IP address is blocked."}, status_code=403)
+            except ValueError:
+                continue
+    if country and country not in {"XX", "T1"} and country in blocked_countries:
+        return JSONResponse({"detail": "QuickDL is not available in your country."}, status_code=403)
+    return await call_next(request)
 
 def admin_file(name):
     # Avoid stale cached admin HTML after deployments; otherwise mobile browsers
