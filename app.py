@@ -1615,6 +1615,32 @@ def prepare_youtube_direct(request_data: YouTubePrepareRequest, request: Request
     url = str(request_data.url).strip()
     if not allowed(url) or platform(url) != "youtube":
         raise HTTPException(400, "Please provide a valid public YouTube video URL.")
+    # The Android direct-download flow also prefers Apify, returning its
+    # short-lived MP4 file URL so the phone downloads media without proxying it through Render.
+    if os.getenv("APIFY_API_TOKEN", "").strip():
+        try:
+            apify_item = apify_youtube_item(url, quality=os.getenv("APIFY_YOUTUBE_QUALITY", "720p"))
+            if apify_item and apify_item.get("downloadedFileUrl"):
+                return {
+                    "ok": True,
+                    "platform": "youtube",
+                    "title": re.sub(r"\\s+", " ", str(apify_item.get("title") or "YouTube video")).strip()[:180],
+                    "duration": int(apify_item.get("duration") or 0),
+                    "thumbnail": apify_item.get("thumbnail"),
+                    "formats": [{
+                        "format_id": "apify-mp4",
+                        "quality": os.getenv("APIFY_YOUTUBE_QUALITY", "720p"),
+                        "height": int(re.search(r"(\\d+)", os.getenv("APIFY_YOUTUBE_QUALITY", "720p")).group(1)) if re.search(r"(\\d+)", os.getenv("APIFY_YOUTUBE_QUALITY", "720p")) else 720,
+                        "ext": "mp4",
+                        "filesize": None,
+                        "url": apify_item["downloadedFileUrl"],
+                        "headers": {},
+                    }],
+                    "delivery": "direct",
+                    "provider": "apify",
+                }
+        except Exception as apify_exc:
+            log.warning("YouTube direct Apify resolution failed; falling back to yt-dlp: %s", apify_exc)
     token = uuid.uuid4().hex
     info = None
     last_error = None
