@@ -2547,9 +2547,9 @@ DEFAULT_SETTINGS = {
     "whatsapp_support_phone": "+252907868526",
     "owner_name": "Mohamet Abdirahman Osman Ahmet",
     "owner_title": "CEO & Owner of QuickDL",
-    "app_version_name": "1.0.3",
-    "app_version_code": "4",
-    "app_release_notes": "A refreshed Tavort experience with smoother navigation, performance improvements and fixes.",
+    "app_version_name": "1.1.0",
+    "app_version_code": "11",
+    "app_release_notes": "Updated DL-Tavort launcher icon, improved YouTube format handling, and stability fixes.",
     "app_force_update": "false",
     "app_download_url": "https://quickdl.site/download/DL-Tavort.apk",
     "blocked_countries": "",
@@ -2579,15 +2579,20 @@ def setting_bool(key, db=None):
     return setting_get(key, db).lower() in {"1", "true", "yes", "on"}
 
 def sync_app_release_manifest():
-    """One-time migration to the latest APK version that has a published release."""
+    """Publish the signed DL-Tavort 1.1.0 APK to existing installations."""
     db = Session()
     try:
-        marker = db.get(AdminSetting, "app_manifest_1_0_6_synced")
-        if marker is None:
+        marker = db.get(AdminSetting, "app_manifest_1_1_0_synced")
+        current = db.get(AdminSetting, "app_version_code")
+        try:
+            current_code = int(current.value) if current else 0
+        except (TypeError, ValueError):
+            current_code = 0
+        if marker is None or current_code < 11:
             values = {
-                "app_version_name": "1.0.6",
-                "app_version_code": "7",
-                "app_release_notes": "Long YouTube videos now support direct-to-phone downloads with background progress and selectable video quality. Other platforms keep their existing download flow.",
+                "app_version_name": "1.1.0",
+                "app_version_code": "11",
+                "app_release_notes": "Updated DL-Tavort launcher icon, improved YouTube format handling, and stability fixes.",
                 "app_download_url": "https://quickdl.site/download/DL-Tavort.apk",
             }
             for key, value in values.items():
@@ -2597,7 +2602,8 @@ def sync_app_release_manifest():
                     row.updated_at = datetime.now(timezone.utc)
                 else:
                     db.add(AdminSetting(key=key, value=value))
-            db.add(AdminSetting(key="app_manifest_1_0_6_synced", value="true"))
+            if marker is None:
+                db.add(AdminSetting(key="app_manifest_1_1_0_synced", value="true"))
             db.commit()
     except Exception:
         db.rollback()
