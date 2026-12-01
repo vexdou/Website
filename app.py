@@ -1543,7 +1543,14 @@ def prepare_youtube_direct(request_data: YouTubePrepareRequest, request: Request
         })
     formats.sort(key=lambda x: (x["height"], x["ext"] == "mp4"), reverse=True)
     if not formats:
-        raise HTTPException(422, "YouTube did not provide a direct video-with-audio stream up to 1080p for this video. Try another video.")
+        return {
+            "ok": True,
+            "direct": False,
+            "unsupported": True,
+            "duration": duration,
+            "title": re.sub(r"\\s+", " ", info.get("title") or "YouTube video").strip()[:180],
+            "error": "YouTube did not provide a single direct video-with-audio stream up to 1080p. This long video was not sent to the Render download worker.",
+        }
     return {
         "ok": True,
         "platform": "youtube",
