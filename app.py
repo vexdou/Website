@@ -866,7 +866,7 @@ def _youtube_cookie_path():
     return None
 
 
-def ytdlp_options(job, kind, youtube_embedded=False, youtube_client=None, impersonate=None):
+def ytdlp_options(job, kind, youtube_embedded=False, youtube_client=None, impersonate=None, youtube_mode=False):
     out = str(WORK / f"{job}.%(ext)s")
     opts = {
         "outtmpl": out,
@@ -884,9 +884,9 @@ def ytdlp_options(job, kind, youtube_embedded=False, youtube_client=None, impers
         "windowsfilenames": True,
         # Let each yt-dlp extractor supply its own current headers and request
         # handler. A single global Chrome fingerprint breaks several platforms.
-        "format": "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b" if kind == "video" else "ba/b",
+        "format": "bestvideo*+bestaudio/best" if kind == "video" else "ba/b",
         "merge_output_format": "mp4" if kind == "video" else None,
-        "max_filesize": int(setting_get("max_file_mb") or MAX_FILE_MB) * 1024 * 1024,
+        "max_filesize": None if youtube_mode else int(setting_get("max_file_mb") or MAX_FILE_MB) * 1024 * 1024,
         "js_runtimes": ({"deno": {}} if shutil.which("deno") else ({"node": {}} if shutil.which("node") else None)),
         "sleep_interval_requests": 1,
         "sleep_interval": 1,
@@ -994,9 +994,9 @@ def process(job, kind):
                 # instead of aborting after a single client returns no player response.
                 # Include the standard web client as well as mweb, whose GVS
                 # requests are served by the configured PO-token provider.
-                ytdlp_options(job, kind, youtube_client="web,mweb,tv,web_safari"),
-                ytdlp_options(job, kind, youtube_client="web_embedded"),
-                ytdlp_options(job, kind),
+                ytdlp_options(job, kind, youtube_client="web,mweb,tv,web_safari", youtube_mode=True),
+                ytdlp_options(job, kind, youtube_client="web_embedded", youtube_mode=True),
+                ytdlp_options(job, kind, youtube_mode=True),
             ]
             for attempt_opts in attempts:
                 attempt_opts.update({
@@ -1549,7 +1549,7 @@ def prepare_youtube_direct(request_data: YouTubePrepareRequest, request: Request
     # compatible player client during the same extraction pass. Keep only one
     # short default-client fallback to avoid exhausting the Android request timeout.
     for client in ("web,mweb,tv,web_safari", "web_embedded", None):
-        opts = ytdlp_options(token, "video", youtube_client=client)
+        opts = ytdlp_options(token, "video", youtube_client=client, youtube_mode=True)
         opts.update({
             "skip_download": True,
             "noplaylist": True,
