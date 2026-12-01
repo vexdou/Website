@@ -1179,6 +1179,33 @@ def home(request: Request):
         _set_visitor_cookie(out, uuid.uuid4().hex)
     return out
 
+@app.get("/android", response_class=HTMLResponse)
+@app.get("/android/", response_class=HTMLResponse)
+@app.get("/download/android", response_class=HTMLResponse)
+def android_download_page():
+    apk_url = "https://github.com/vexdou/Website-app/releases/latest/download/DL-Tavort.apk"
+    return HTMLResponse("""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#070b18"><meta name="description" content="Download DL-Tavort for Android. Save videos and music in your own Tavort album.">
+<title>DL-Tavort for Android</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% 0%,#123d70 0%,#0a1730 42%,#070b18 78%);color:#f7fbff;font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;display:grid;place-items:center;padding:24px}
+.card{width:min(100%,480px);padding:30px 24px;border:1px solid #35577c88;border-radius:30px;background:linear-gradient(145deg,#1b2a45dd,#10182bdd);box-shadow:0 24px 80px #0008;backdrop-filter:blur(22px);text-align:center}
+.logo{width:94px;height:94px;margin:0 auto 18px;border-radius:27px;background:linear-gradient(145deg,#13e2e7,#1264ff 72%,#1715a9);display:grid;place-items:center;box-shadow:0 0 38px #00cfff55}
+.logo svg{width:68px;height:68px}h1{font-size:32px;margin:8px 0}h1 span{color:#35e3de}.sub{color:#b5c4da;line-height:1.65;margin:12px 0 24px}
+.download{display:block;text-decoration:none;color:#061225;font-weight:800;font-size:17px;padding:17px;border-radius:17px;background:linear-gradient(100deg,#39e3dc,#4c8bff);box-shadow:0 12px 30px #2378e955}
+.note{color:#9eacc4;font-size:12px;line-height:1.6;margin-top:18px}.features{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:20px}.tag{border:1px solid #3b5676;border-radius:999px;padding:8px 11px;color:#c8d7ea;font-size:12px}
+</style></head><body><main class="card">
+<div class="logo"><svg viewBox="0 0 100 100" fill="none"><path d="M50 8a42 42 0 1 0 42 42A42 42 0 0 0 50 8Zm0 11a31 31 0 1 1-31 31 31 31 0 0 1 31-31Z" fill="#06235b"/><path d="M39 33v34l31-17Z" fill="white"/><path d="M43 61h14v13h12L50 94 31 74h12Z" fill="#13f0e7"/><path d="M29 91h42v5H29Z" fill="#fff"/></svg></div>
+<h1>DL-<span>Tavort</span></h1>
+<p class="sub">One link. Instant media.<br>Download the Android app and keep your videos and audio in your own Tavort album.</p>
+<a class="download" href="https://github.com/vexdou/Website-app/releases/latest/download/DL-Tavort.apk">↓ &nbsp; Download APK</a>
+<div class="features"><span class="tag">Native Android app</span><span class="tag">Video + MP3</span><span class="tag">Share to Tavort</span></div>
+<p class="note">Android installation: open the downloaded APK and allow installation from this browser if Android asks. Only install apps you trust.</p>
+</main></body></html>""", headers={"Cache-Control":"no-store"})
+ 
 @app.get("/static/{path:path}")
 def static_file(path: str): return FileResponse(BASE / "static" / path)
 
