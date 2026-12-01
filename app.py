@@ -2504,21 +2504,49 @@ def admin_ok(request: Request):
 def require_admin(request: Request):
     if not admin_ok(request): raise HTTPException(401, "Admin authentication required")
 
+# Lightweight country lookup cache for deployments that do not use Cloudflare.
+_GEO_CACHE = {}
+_GEO_CACHE_LOCK = threading.Lock()
+_GEO_CACHE_TTL = 6 * 60 * 60
+
+def _lookup_country_for_ip(ip_text):
+    try:
+        ip_obj = ipaddress.ip_address(ip_text)
+        if not ip_obj.is_global:
+            return None
+    except ValueError:
+        return None
+    now = time.time()
+    with _GEO_CACHE_LOCK:
+        cached = _GEO_CACHE.get(ip_text)
+        if cached and cached[0] > now:
+            return cached[1]
+    try:
+        response = requests.get(f"https://ipwho.is/{ip_text}", params={"fields": "success,country_code"}, timeout=2.5)
+        data = response.json()
+        country = (data.get("country_code") or "").upper() if data.get("success") else None
+        if country and not re.fullmatch(r"[A-Z]{2}", country):
+            country = None
+    except Exception as exc:
+        log.warning("country lookup unavailable for client IP: %s", exc)
+        country = None
+    with _GEO_CACHE_LOCK:
+        _GEO_CACHE[ip_text] = (now + _GEO_CACHE_TTL, country)
+    return country
+
 @app.middleware("http")
 async def enforce_cloudflare_access_blocks(request: Request, call_next):
-    """Enforce admin-managed IP/country lists only behind trusted Cloudflare proxy headers."""
+    """Enforce country/IP restrictions with Cloudflare or IP geolocation; never block admin access."""
     path = request.url.path
-    host = (request.url.hostname or "").lower()
     if admin_ok(request) or path.startswith("/admin") or path.startswith("/api/admin"):
         return await call_next(request)
-    if os.getenv("TRUST_CLOUDFLARE_HEADERS", "").strip().lower() not in {"1", "true", "yes"}:
-        return await call_next(request)
-    # Cloudflare overwrites these headers when it proxies the request. Do not
-    # trust arbitrary X-Forwarded-For or country headers from direct clients.
-    client_ip = (request.headers.get("cf-connecting-ip") or "").strip()
-    country = (request.headers.get("cf-ipcountry") or "").strip().upper()
-    blocked_ips = [x.strip() for x in setting_get("blocked_ips").replace(",", "\n").splitlines() if x.strip()]
-    blocked_countries = {x.strip().upper() for x in setting_get("blocked_countries").replace(",", "\n").splitlines() if x.strip()}
+    blocked_ips = [x.strip() for x in setting_get("blocked_ips").replace(",", "\\n").splitlines() if x.strip()]
+    blocked_countries = {x.strip().upper() for x in setting_get("blocked_countries").replace(",", "\\n").splitlines() if x.strip()}
+    trust_cf = os.getenv("TRUST_CLOUDFLARE_HEADERS", "").strip().lower() in {"1", "true", "yes"}
+    client_ip = (request.headers.get("cf-connecting-ip") if trust_cf else "") or ""
+    if not client_ip:
+        forwarded = request.headers.get("x-forwarded-for", "")
+        client_ip = forwarded.split(",")[0].strip() if forwarded else (request.client.host if request.client else "")
     try:
         parsed_ip = ipaddress.ip_address(client_ip) if client_ip else None
     except ValueError:
@@ -2530,14 +2558,12 @@ async def enforce_cloudflare_access_blocks(request: Request, call_next):
                     return JSONResponse({"detail": "Access from this IP address is blocked."}, status_code=403)
             except ValueError:
                 continue
+    country = (request.headers.get("cf-ipcountry") or "").upper() if trust_cf else ""
+    if not country and parsed_ip and blocked_countries:
+        country = await asyncio.to_thread(_lookup_country_for_ip, str(parsed_ip))
     if country and country not in {"XX", "T1"} and country in blocked_countries:
         return JSONResponse({"detail": "QuickDL is not available in your country."}, status_code=403)
     return await call_next(request)
-
-def admin_file(name):
-    # Avoid stale cached admin HTML after deployments; otherwise mobile browsers
-    # can keep running an older script even when the server has been fixed.
-    return FileResponse(BASE / "templates" / name, headers={"Cache-Control": "no-store, max-age=0"})
 
 @app.get("/api/admin/system")
 def admin_system(request: Request):
@@ -2905,10 +2931,13 @@ def admin_access_status(request: Request):
     ips = sorted({x.strip() for x in setting_get("blocked_ips").replace(",", "\n").splitlines() if x.strip()})
     proxy_enabled = os.getenv("TRUST_CLOUDFLARE_HEADERS", "").strip().lower() in {"1", "true", "yes"}
     has_cf_headers = bool(request.headers.get("cf-ipcountry") and request.headers.get("cf-connecting-ip"))
+    has_client_ip = bool(request.headers.get("cf-connecting-ip") or request.headers.get("x-forwarded-for") or (request.client and request.client.host))
     return {
-        "enforcement_enabled": proxy_enabled and has_cf_headers,
+        "enforcement_enabled": bool(countries or ips) and (proxy_enabled and has_cf_headers or has_client_ip),
+        "mode": "cloudflare" if proxy_enabled and has_cf_headers else ("ip-geolocation" if has_client_ip else "unavailable"),
         "cloudflare_trust_enabled": proxy_enabled,
         "cloudflare_headers_detected": has_cf_headers,
+        "ip_geolocation_available": has_client_ip,
         "current_country": (request.headers.get("cf-ipcountry") or "").upper() or None,
         "blocked_countries": countries,
         "blocked_ips": ips,
