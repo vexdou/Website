@@ -866,7 +866,7 @@ def _youtube_cookie_path():
     return None
 
 
-def ytdlp_options(job, kind, youtube_embedded=False, youtube_client=None, impersonate=None, youtube_mode=False):
+def ytdlp_options(job, kind, youtube_embedded=False, youtube_client=None, impersonate=None, youtube_mode=False, use_cookies=True):
     out = str(WORK / f"{job}.%(ext)s")
     opts = {
         "outtmpl": out,
@@ -912,7 +912,7 @@ def ytdlp_options(job, kind, youtube_embedded=False, youtube_client=None, impers
         "base_url": ["http://127.0.0.1:4416"]
     }
     opts["extractor_args"] = extractor_args
-    cookie_file = _youtube_cookie_path()
+    cookie_file = _youtube_cookie_path() if use_cookies else None
     if cookie_file:
         opts["cookiefile"] = cookie_file
 
@@ -933,7 +933,8 @@ def youtube_needs_fallback(exc):
         "this content isn't available", "http error 403", "forbidden",
         "po token", "challenge", "player responses are not available",
         "failed to extract any player response", "video unavailable",
-        "bot detection", "http error 429", "too many requests"
+        "bot detection", "http error 429", "too many requests",
+        "requested format is not available", "no formats found", "no video formats found",
     )
     return any(marker in text for marker in markers)
 
@@ -988,20 +989,22 @@ def process(job, kind):
             # Cookie-authenticated YouTube sessions are best tried with the
             # web player client first. Keep the default extractor and alternate
             # public clients as fallbacks for videos that do not need sign-in.
+            # Public YouTube URLs are first tried without account cookies.
+            # This avoids stale/login cookies forcing clients such as TV into DRM
+            # and lets the mweb PO-token provider supply the GVS token per video.
+            # Use one client per attempt: mixing clients can leave yt-dlp with
+            # no usable formats when one client only exposes SABR/DRM streams.
             attempts = [
-                # Ask yt-dlp to try compatible clients in one extraction run.
-                # This allows the PO-token plugin to reach clients that need a token
-                # instead of aborting after a single client returns no player response.
-                # Include the standard web client as well as mweb, whose GVS
-                # requests are served by the configured PO-token provider.
-                ytdlp_options(job, kind, youtube_client="web,mweb,tv,web_safari", youtube_mode=True),
-                ytdlp_options(job, kind, youtube_client="web_embedded", youtube_mode=True),
-                ytdlp_options(job, kind, youtube_mode=True),
+                ytdlp_options(job, kind, youtube_client="mweb", youtube_mode=True, use_cookies=False),
+                ytdlp_options(job, kind, youtube_client="web_safari", youtube_mode=True, use_cookies=False),
+                ytdlp_options(job, kind, youtube_client="tv", youtube_mode=True, use_cookies=False),
+                ytdlp_options(job, kind, youtube_mode=True, use_cookies=False),
             ]
-            # Last-resort progressive format: some YouTube client responses expose
-            # only a single muxed stream, so bestvideo+bestaudio is unavailable.
+            # Some player responses expose only a muxed/progressive stream.
             if kind == "video":
-                progressive_fallback = ytdlp_options(job, kind, youtube_mode=True)
+                progressive_fallback = ytdlp_options(
+                    job, kind, youtube_client="mweb", youtube_mode=True, use_cookies=False
+                )
                 progressive_fallback["format"] = "best/best[ext=mp4]"
                 attempts.append(progressive_fallback)
             for attempt_opts in attempts:
