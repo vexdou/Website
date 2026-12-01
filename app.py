@@ -998,6 +998,12 @@ def process(job, kind):
                 ytdlp_options(job, kind, youtube_client="web_embedded", youtube_mode=True),
                 ytdlp_options(job, kind, youtube_mode=True),
             ]
+            # Last-resort progressive format: some YouTube client responses expose
+            # only a single muxed stream, so bestvideo+bestaudio is unavailable.
+            if kind == "video":
+                progressive_fallback = ytdlp_options(job, kind, youtube_mode=True)
+                progressive_fallback["format"] = "best/best[ext=mp4]"
+                attempts.append(progressive_fallback)
             for attempt_opts in attempts:
                 attempt_opts.update({
                     "socket_timeout": 25,
@@ -2865,6 +2871,15 @@ def app_heartbeat(data: AppHeartbeat, request: Request, x_quickdl_visitor: str =
         return {"ok": True}
     finally:
         db.close()
+
+@app.get("/api/app/access")
+def public_app_access():
+    """Explicit access-check endpoint for the native app.
+
+    Country/IP restrictions are enforced by enforce_cloudflare_access_blocks
+    middleware before this handler runs; browser requests remain unaffected.
+    """
+    return {"allowed": True}
 
 @app.get("/api/app/update")
 def public_app_update():
