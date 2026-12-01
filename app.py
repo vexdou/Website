@@ -2610,6 +2610,7 @@ def public_email_health():
 
 @app.get("/admin", response_class=HTMLResponse)
 @app.get("/admin/", response_class=HTMLResponse)
+@app.get("/admin", response_class=HTMLResponse)
 @app.get("/admin18", response_class=HTMLResponse)
 def admin_page(request: Request):
     if not admin_ok(request): return admin_file("admin_login.html")
