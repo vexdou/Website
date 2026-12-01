@@ -8,3 +8,4 @@ pydantic
 cryptography>=43,<46
 telethon>=1.41,<2
 google-auth
+bgutil-ytdlp-pot-provider==2.0.2
