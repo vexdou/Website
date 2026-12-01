@@ -855,10 +855,18 @@ def ytdlp_options(job, kind, youtube_embedded=False, youtube_client=None, impers
     if impersonate and curl_requests is not None:
         opts["impersonate"] = impersonate
 
-    # Default YouTube client selection is maintained by yt-dlp. Only set an
-    # explicit client for isolated fallback attempts after the default fails.
+    # Keep a multi-client list in one extraction call. YouTube can reject
+    # individual clients before it ever asks the PO-token provider for a token.
+    # The bgutil HTTP provider runs locally in this same container.
+    extractor_args = {}
     if youtube_client:
-        opts["extractor_args"] = {"youtube": {"player_client": [youtube_client]}}
+        clients = [part.strip() for part in str(youtube_client).split(",") if part.strip()]
+        if clients:
+            extractor_args["youtube"] = {"player_client": clients}
+    extractor_args["youtubepot-bgutilhttp"] = {
+        "base_url": ["http://127.0.0.1:4416"]
+    }
+    opts["extractor_args"] = extractor_args
     cookie_file = os.getenv("YTDLP_COOKIES_FILE", "").strip()
     if cookie_file:
         cookie_path = Path(cookie_file).expanduser()
@@ -886,7 +894,8 @@ def youtube_needs_fallback(exc):
         "login required", "authentication required", "confirm you're not a bot",
         "this content isn't available", "http error 403", "forbidden",
         "po token", "challenge", "player responses are not available",
-        "video unavailable", "bot detection", "http error 429", "too many requests"
+        "failed to extract any player response", "video unavailable",
+        "bot detection", "http error 429", "too many requests"
     )
     return any(marker in text for marker in markers)
 
@@ -942,11 +951,10 @@ def process(job, kind):
             # web player client first. Keep the default extractor and alternate
             # public clients as fallbacks for videos that do not need sign-in.
             attempts = [
-                # Try the token-capable mobile client first, then two independent
-                # public fallbacks. Avoid a long chain of near-identical attempts
-                # that outlives the Android polling window on Render.
-                ytdlp_options(job, kind, youtube_client="mweb"),
-                ytdlp_options(job, kind, youtube_client="tv"),
+                # Ask yt-dlp to try compatible clients in one extraction run.
+                # This allows the PO-token plugin to reach clients that need a token
+                # instead of aborting after a single client returns no player response.
+                ytdlp_options(job, kind, youtube_client="mweb,tv,web_safari"),
                 ytdlp_options(job, kind),
             ]
             for attempt_opts in attempts:
@@ -1496,10 +1504,10 @@ def prepare_youtube_direct(request_data: YouTubePrepareRequest, request: Request
     token = uuid.uuid4().hex
     info = None
     last_error = None
-    # Keep this synchronous metadata resolver below the platform's request
-    # deadline. Long retry chains here caused the Android client to see TIMEOUT
-    # before it could receive the direct media URL.
-    for client in ("mweb", "tv", None):
+    # Use a combined client set so the PO-token provider can serve the
+    # compatible player client during the same extraction pass. Keep only one
+    # short default-client fallback to avoid exhausting the Android request timeout.
+    for client in ("mweb,tv,web_safari", None):
         opts = ytdlp_options(token, "video", youtube_client=client)
         opts.update({
             "skip_download": True,
