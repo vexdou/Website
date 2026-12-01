@@ -1184,8 +1184,7 @@ def home(request: Request):
 @app.get("/download/DL-Tavort.apk")
 @app.get("/download/dl-tavort.apk")
 def download_dl_tavort_apk():
-    """Stream the private DL-Tavort release through QuickDL."""
-    upstream_url = "https://github.com/vexdou/Website-app/releases/latest/download/DL-Tavort.apk"
+    """Stream the private DL-Tavort release through QuickDL using GitHub's REST API."""
     github_token = (
         os.getenv("GITHUB_TOKEN")
         or os.getenv("GH_TOKEN")
@@ -1193,45 +1192,85 @@ def download_dl_tavort_apk():
         or os.getenv("GH_PAT")
     )
     if not github_token:
-        log.error("DL-Tavort APK proxy is missing GITHUB_TOKEN: Website-app is a private GitHub repository")
+        log.error("DL-Tavort APK proxy is missing GITHUB_TOKEN")
         raise HTTPException(
             status_code=503,
             detail="DL-Tavort download is not configured yet. Add GITHUB_TOKEN to the Render service environment.",
         )
 
-    upstream = None
-    request_headers = {
-        "User-Agent": "QuickDL-DL-Tavort-Downloader/1.1",
+    api_headers = {
+        "User-Agent": "QuickDL-DL-Tavort-Downloader/1.2",
         "Authorization": f"Bearer {github_token}",
-        "Accept": "application/octet-stream",
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
     }
+    api_base = "https://api.github.com/repos/vexdou/Website-app"
+    release = None
     try:
+        # Resolve the latest release through the authenticated API. The public
+        # browser_download_url endpoint can return 404 for private repositories.
+        release_response = requests.get(
+            f"{api_base}/releases/latest",
+            headers=api_headers,
+            timeout=(15, 30),
+        )
+        if release_response.status_code == 404:
+            # A known published release is used only as a fallback in case the
+            # repository has a release but GitHub has no latest pointer.
+            release_response = requests.get(
+                f"{api_base}/releases/tags/v1.0.15",
+                headers=api_headers,
+                timeout=(15, 30),
+            )
+        release_response.raise_for_status()
+        release = release_response.json()
+        assets = release.get("assets") or []
+        asset = next((item for item in assets if item.get("name") == "DL-Tavort.apk"), None)
+        if not asset:
+            log.error(
+                "DL-Tavort release found but APK asset missing: tag=%s assets=%s",
+                release.get("tag_name"),
+                [item.get("name") for item in assets],
+            )
+            raise HTTPException(
+                status_code=404,
+                detail="The GitHub release was found, but DL-Tavort.apk is missing from its assets.",
+            )
+
+        asset_url = asset.get("url") or f"{api_base}/releases/assets/{asset['id']}"
+        asset_headers = {
+            **api_headers,
+            "Accept": "application/octet-stream",
+        }
         upstream = requests.get(
-            upstream_url,
+            asset_url,
+            headers=asset_headers,
             stream=True,
             allow_redirects=True,
             timeout=(20, 240),
-            headers=request_headers,
         )
-        if upstream.status_code in (401, 403, 404):
-            log.error(
-                "DL-Tavort GitHub release request failed: status=%s; check GITHUB_TOKEN permissions and latest release asset name",
-                upstream.status_code,
-            )
         upstream.raise_for_status()
         content_type = (upstream.headers.get("Content-Type") or "").lower()
         if "text/html" in content_type:
-            raise requests.RequestException("GitHub returned an HTML page instead of the APK asset")
-    except requests.RequestException as exc:
-        log.exception("DL-Tavort APK upstream request failed: %s", exc)
-        if upstream is not None:
+            raise requests.RequestException("GitHub returned HTML instead of the APK asset")
+    except HTTPException:
+        raise
+    except (requests.RequestException, ValueError, KeyError) as exc:
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+        log.exception(
+            "DL-Tavort GitHub API/asset request failed: status=%s release_tag=%s error=%s",
+            status,
+            (release or {}).get("tag_name"),
+            exc,
+        )
+        if "upstream" in locals():
             try:
                 upstream.close()
             except Exception:
                 pass
         raise HTTPException(
             status_code=502,
-            detail="GitHub could not provide the DL-Tavort APK. Check the Render GITHUB_TOKEN and GitHub release asset.",
+            detail="QuickDL could not retrieve DL-Tavort.apk from the private GitHub release. Check that GITHUB_TOKEN has access to Website-app with Contents: Read-only, and that the release contains DL-Tavort.apk.",
         ) from exc
 
     def apk_stream():
@@ -1249,7 +1288,11 @@ def download_dl_tavort_apk():
     }
     if upstream.headers.get("Content-Length"):
         headers["Content-Length"] = upstream.headers["Content-Length"]
-    return StreamingResponse(apk_stream(), media_type="application/vnd.android.package-archive", headers=headers)
+    return StreamingResponse(
+        apk_stream(),
+        media_type="application/vnd.android.package-archive",
+        headers=headers,
+    )
 
 
 @app.get("/android", response_class=HTMLResponse)
