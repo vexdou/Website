@@ -821,6 +821,30 @@ def public_og_video_fallback(job, url, kind, source_name):
         log.info("job=%s: %s public metadata fallback failed: %s",job,source_name,exc)
         return None
 
+def _youtube_cookie_path():
+    # Render environment variables can hold a Netscape-format cookie file as
+    # multiline text, avoiding a path that points to a file which was never mounted.
+    cookie_text = os.getenv("YTDLP_COOKIES_CONTENT", "").strip()
+    if cookie_text:
+        if "\\n" in cookie_text and "\n" not in cookie_text:
+            cookie_text = cookie_text.replace("\\n", "\n")
+        cookie_path = WORK / "youtube-cookies.txt"
+        cookie_path.write_text(cookie_text.rstrip() + "\n", encoding="utf-8")
+        try:
+            cookie_path.chmod(0o600)
+        except OSError:
+            pass
+        return str(cookie_path)
+
+    configured_path = os.getenv("YTDLP_COOKIES_FILE", "").strip()
+    if configured_path:
+        path = Path(configured_path).expanduser()
+        if path.is_file() and os.access(path, os.R_OK) and path.stat().st_size > 0:
+            return str(path)
+        log.warning("YTDLP_COOKIES_FILE is set but does not point to a readable, non-empty file")
+    return None
+
+
 def ytdlp_options(job, kind, youtube_embedded=False, youtube_client=None, impersonate=None):
     out = str(WORK / f"{job}.%(ext)s")
     opts = {
@@ -867,16 +891,9 @@ def ytdlp_options(job, kind, youtube_embedded=False, youtube_client=None, impers
         "base_url": ["http://127.0.0.1:4416"]
     }
     opts["extractor_args"] = extractor_args
-    cookie_file = os.getenv("YTDLP_COOKIES_FILE", "").strip()
+    cookie_file = _youtube_cookie_path()
     if cookie_file:
-        cookie_path = Path(cookie_file).expanduser()
-        try:
-            if cookie_path.is_file() and os.access(cookie_path, os.R_OK) and cookie_path.stat().st_size > 0:
-                opts["cookiefile"] = str(cookie_path)
-            else:
-                log.warning("YTDLP_COOKIES_FILE is configured but the cookie file is missing, unreadable, or empty")
-        except OSError:
-            log.exception("Could not inspect the configured YouTube cookies file")
+        opts["cookiefile"] = cookie_file
 
     if kind == "audio":
         opts["postprocessors"] = [{
@@ -954,7 +971,10 @@ def process(job, kind):
                 # Ask yt-dlp to try compatible clients in one extraction run.
                 # This allows the PO-token plugin to reach clients that need a token
                 # instead of aborting after a single client returns no player response.
-                ytdlp_options(job, kind, youtube_client="mweb,tv,web_safari"),
+                # Include the standard web client as well as mweb, whose GVS
+                # requests are served by the configured PO-token provider.
+                ytdlp_options(job, kind, youtube_client="web,mweb,tv,web_safari"),
+                ytdlp_options(job, kind, youtube_client="web_embedded"),
                 ytdlp_options(job, kind),
             ]
             for attempt_opts in attempts:
@@ -1507,7 +1527,7 @@ def prepare_youtube_direct(request_data: YouTubePrepareRequest, request: Request
     # Use a combined client set so the PO-token provider can serve the
     # compatible player client during the same extraction pass. Keep only one
     # short default-client fallback to avoid exhausting the Android request timeout.
-    for client in ("mweb,tv,web_safari", None):
+    for client in ("web,mweb,tv,web_safari", "web_embedded", None):
         opts = ytdlp_options(token, "video", youtube_client=client)
         opts.update({
             "skip_download": True,
