@@ -2504,6 +2504,14 @@ def admin_ok(request: Request):
 def require_admin(request: Request):
     if not admin_ok(request): raise HTTPException(401, "Admin authentication required")
 
+
+def admin_file(filename: str):
+    """Serve the requested admin page without allowing arbitrary filesystem paths."""
+    allowed = {"admin_login.html", "admin.html"}
+    if filename not in allowed:
+        raise HTTPException(404, "Admin page not found")
+    return FileResponse(BASE / "templates" / filename, headers={"Cache-Control": "no-store"})
+
 # Lightweight country lookup cache for deployments that do not use Cloudflare.
 _GEO_CACHE = {}
 _GEO_CACHE_LOCK = threading.Lock()
