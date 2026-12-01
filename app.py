@@ -1171,6 +1171,8 @@ def _set_visitor_cookie(response, visitor):
 
 @app.get("/")
 def home(request: Request):
+    if request.url.hostname == "102admin.quickdl.site":
+        return admin_file("admin.html") if admin_ok(request) else admin_file("admin_login.html")
     if request.url.hostname == "app.quickdl.site":
         return android_download_page()
     if "setting_bool" in globals() and setting_bool("maintenance"):
@@ -2346,6 +2348,7 @@ class ContactMessage(Base):
 
 Base.metadata.create_all(engine)
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "").strip()
+ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "admin").strip()
 ADMIN_SESSION_SECRET = os.getenv("ADMIN_SESSION_SECRET", "").strip()
 ADMIN_COOKIE = "quickdl_admin"
 
@@ -2520,6 +2523,7 @@ def admin_page(request: Request):
     return admin_file("admin.html")
 
 class AdminLogin(BaseModel):
+    username: str = "admin"
     password: str
 
 class AdminSettingUpdate(BaseModel):
@@ -2533,8 +2537,8 @@ class AdminAction(BaseModel):
 def admin_login(data: AdminLogin):
     if not ADMIN_PASSWORD or not ADMIN_SESSION_SECRET:
         raise HTTPException(503, "Admin authentication is not configured. Set ADMIN_PASSWORD and ADMIN_SESSION_SECRET.")
-    if not hmac.compare_digest(data.password, ADMIN_PASSWORD):
-        audit("admin_login_failed", "Invalid password")
+    if not hmac.compare_digest(data.username, ADMIN_USERNAME) or not hmac.compare_digest(data.password, ADMIN_PASSWORD):
+        audit("admin_login_failed", "Invalid username or password")
         raise HTTPException(401, "Invalid admin password")
     token = sign_admin(str(int(time.time())))
     out = JSONResponse({"ok": True})
