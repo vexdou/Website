@@ -2419,6 +2419,38 @@ def settings_all():
 def setting_bool(key, db=None):
     return setting_get(key, db).lower() in {"1", "true", "yes", "on"}
 
+def sync_app_release_manifest():
+    """Keep the public update manifest aligned with the APK release built by CI."""
+    db = Session()
+    try:
+        row_code = db.get(AdminSetting, "app_version_code")
+        try:
+            stored_code = int(row_code.value) if row_code and row_code.value else 0
+        except (TypeError, ValueError):
+            stored_code = 0
+        if stored_code < 5:
+            values = {
+                "app_version_name": "1.0.4",
+                "app_version_code": "5",
+                "app_release_notes": "Improved update delivery, stability, and download experience.",
+                "app_download_url": "https://quickdl.site/download/DL-Tavort.apk",
+            }
+            for key, value in values.items():
+                row = db.get(AdminSetting, key)
+                if row:
+                    row.value = value
+                    row.updated_at = datetime.now(timezone.utc)
+                else:
+                    db.add(AdminSetting(key=key, value=value))
+            db.commit()
+    except Exception:
+        db.rollback()
+        log.exception("app release manifest sync failed")
+    finally:
+        db.close()
+
+sync_app_release_manifest()
+
 def bootstrap_access_settings():
     """Migrate the old closed-by-default access flags once on v28.
 
