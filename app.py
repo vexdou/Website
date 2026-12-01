@@ -942,6 +942,11 @@ def process(job, kind):
             # web player client first. Keep the default extractor and alternate
             # public clients as fallbacks for videos that do not need sign-in.
             attempts = [
+                # mweb is tried first so the bgutil provider can mint the current
+                # video-bound GVS PO token. Other clients remain as fallbacks.
+                ytdlp_options(job, kind, youtube_client="mweb"),
+                ytdlp_options(job, kind, youtube_client="tv"),
+                ytdlp_options(job, kind, youtube_client="web_safari"),
                 ytdlp_options(job, kind, youtube_client="web"),
                 ytdlp_options(job, kind),
                 ytdlp_options(job, kind, youtube_client="tv_samsung"),
@@ -1487,7 +1492,7 @@ def prepare_youtube_direct(request_data: YouTubePrepareRequest, request: Request
     token = uuid.uuid4().hex
     info = None
     last_error = None
-    for client in ("web", None, "tv_samsung"):
+    for client in ("mweb", "tv", "web_safari", "web", None):
         opts = ytdlp_options(token, "video", youtube_client=client)
         opts["skip_download"] = True
         opts["noplaylist"] = True
