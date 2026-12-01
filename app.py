@@ -942,17 +942,21 @@ def process(job, kind):
             # web player client first. Keep the default extractor and alternate
             # public clients as fallbacks for videos that do not need sign-in.
             attempts = [
-                # mweb is tried first so the bgutil provider can mint the current
-                # video-bound GVS PO token. Other clients remain as fallbacks.
+                # Try the token-capable mobile client first, then two independent
+                # public fallbacks. Avoid a long chain of near-identical attempts
+                # that outlives the Android polling window on Render.
                 ytdlp_options(job, kind, youtube_client="mweb"),
                 ytdlp_options(job, kind, youtube_client="tv"),
-                ytdlp_options(job, kind, youtube_client="web_safari"),
-                ytdlp_options(job, kind, youtube_client="web"),
                 ytdlp_options(job, kind),
-                ytdlp_options(job, kind, youtube_client="tv_samsung"),
-                ytdlp_options(job, kind, youtube_client="visionos"),
-                ytdlp_options(job, kind, youtube_client="ios_producer"),
             ]
+            for attempt_opts in attempts:
+                attempt_opts.update({
+                    "socket_timeout": 25,
+                    "retries": 2,
+                    "fragment_retries": 2,
+                    "extractor_retries": 2,
+                    "file_access_retries": 2,
+                })
         elif p in {"facebook", "instagram", "pinterest", "x", "snapchat", "web"}:
             # Retry with current browser TLS fingerprints where curl_cffi is installed.
             # Each attempt uses a distinct request profile rather than repeating identical options.
@@ -1492,11 +1496,21 @@ def prepare_youtube_direct(request_data: YouTubePrepareRequest, request: Request
     token = uuid.uuid4().hex
     info = None
     last_error = None
-    for client in ("mweb", "tv", "web_safari", "web", None):
+    # Keep this synchronous metadata resolver below the platform's request
+    # deadline. Long retry chains here caused the Android client to see TIMEOUT
+    # before it could receive the direct media URL.
+    for client in ("mweb", "tv", None):
         opts = ytdlp_options(token, "video", youtube_client=client)
-        opts["skip_download"] = True
-        opts["noplaylist"] = True
-        opts["format"] = "best"
+        opts.update({
+            "skip_download": True,
+            "noplaylist": True,
+            "format": "best",
+            "socket_timeout": 14,
+            "retries": 1,
+            "extractor_retries": 1,
+            "fragment_retries": 1,
+            "file_access_retries": 1,
+        })
         try:
             with yt_dlp.YoutubeDL(opts) as ydl:
                 info = ydl.extract_info(url, download=False)
