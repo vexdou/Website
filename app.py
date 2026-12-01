@@ -822,26 +822,47 @@ def public_og_video_fallback(job, url, kind, source_name):
         return None
 
 def _youtube_cookie_path():
-    # Render environment variables can hold a Netscape-format cookie file as
-    # multiline text, avoiding a path that points to a file which was never mounted.
-    cookie_text = os.getenv("YTDLP_COOKIES_CONTENT", "").strip()
-    if cookie_text:
-        if "\\n" in cookie_text and "\n" not in cookie_text:
-            cookie_text = cookie_text.replace("\\n", "\n")
+    """Resolve YouTube cookies safely from content or a real mounted file path.
+
+    Some deployments accidentally paste the Netscape cookie text into
+    YTDLP_COOKIES_FILE. Detect that case instead of treating the secret as a
+    filesystem path (which raises ENAMETOOLONG and can leak it in tracebacks).
+    """
+    def write_cookie_text(value):
+        value = (value or "").strip()
+        if not value:
+            return None
+        if "\\n" in value and "\n" not in value:
+            value = value.replace("\\n", "\n")
+        if not value.startswith("# Netscape HTTP Cookie File") and not value.startswith("# HTTP Cookie File"):
+            log.warning("YouTube cookie content is present but does not look like a Netscape cookie file")
+            return None
         cookie_path = WORK / "youtube-cookies.txt"
-        cookie_path.write_text(cookie_text.rstrip() + "\n", encoding="utf-8")
+        cookie_path.write_text(value.rstrip() + "\n", encoding="utf-8")
         try:
             cookie_path.chmod(0o600)
         except OSError:
             pass
         return str(cookie_path)
 
-    configured_path = os.getenv("YTDLP_COOKIES_FILE", "").strip()
-    if configured_path:
-        path = Path(configured_path).expanduser()
-        if path.is_file() and os.access(path, os.R_OK) and path.stat().st_size > 0:
-            return str(path)
-        log.warning("YTDLP_COOKIES_FILE is set but does not point to a readable, non-empty file")
+    cookie_text = os.getenv("YTDLP_COOKIES_CONTENT", "")
+    if cookie_text.strip():
+        return write_cookie_text(cookie_text)
+
+    configured_value = os.getenv("YTDLP_COOKIES_FILE", "").strip()
+    if configured_value:
+        # Backward-compatible recovery if cookie text was pasted into the FILE
+        # variable rather than CONTENT. Never include the value in log messages.
+        if "\n" in configured_value or "\\n" in configured_value or configured_value.startswith("# Netscape HTTP Cookie File"):
+            log.warning("Cookie text was found in YTDLP_COOKIES_FILE; treating it as cookie content. Move it to YTDLP_COOKIES_CONTENT.")
+            return write_cookie_text(configured_value)
+        try:
+            path = Path(configured_value).expanduser()
+            if path.is_file() and os.access(path, os.R_OK) and path.stat().st_size > 0:
+                return str(path)
+        except (OSError, ValueError):
+            pass
+        log.warning("YTDLP_COOKIES_FILE is set but is not a readable cookie file path")
     return None
 
 
