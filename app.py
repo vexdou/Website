@@ -1263,7 +1263,7 @@ h1{margin:0;font-size:clamp(31px,8vw,42px);letter-spacing:-1.9px;line-height:1.0
 <div class="logo" aria-label="DL-Tavort app icon"><svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M50 8a42 42 0 1 0 42 42A42 42 0 0 0 50 8Zm0 11a31 31 0 1 1-31 31 31 31 0 0 1 31-31Z" fill="#06235b"/><path d="M39 31v37l33-18.5Z" fill="#fff"/><path d="M43 60h14v13h12L50 94 31 73h12Z" fill="#12f1e6"/><path d="M29 91h42v5H29Z" fill="#fff"/></svg></div>
 <h1>DL-<span>Tavort</span></h1>
 <p class="tagline">Your media. Your space.<br>Download videos and music with a smooth, simple experience.</p>
-<a class="download" href="/download/DL-Tavort.apk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></svg> Download for Android</a>
+<a class="download" href="https://quickdl.site/download/DL-Tavort.apk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></svg> Download for Android</a>
 <div class="meta">Android APK · Secure download from QuickDL</div>
 <div class="platforms">
 <div class="platform"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.6 9.48 19.44 6.3a.5.5 0 0 0-.87-.5l-1.86 3.22a10.2 10.2 0 0 0-9.42 0L5.43 5.8a.5.5 0 1 0-.87.5L6.4 9.48A9.1 9.1 0 0 0 2 17h20a9.1 9.1 0 0 0-4.4-7.52ZM8 14.2a1 1 0 1 1 0-2 1 1 0 0 1 0 2Zm8 0a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"/></svg><strong>Android</strong><small>Available now</small></div>
