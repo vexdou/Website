@@ -1510,8 +1510,10 @@ def prepare_youtube_direct(request_data: YouTubePrepareRequest, request: Request
     for item in info.get("formats") or []:
         media_url = item.get("url")
         protocol = str(item.get("protocol") or "")
+        host = (urlparse(media_url).hostname or "").lower() if media_url else ""
         height = int(item.get("height") or 0)
         if (not media_url or not media_url.startswith("https://")
+                or not (host == "googlevideo.com" or host.endswith(".googlevideo.com"))
                 or protocol not in {"https", "http"}
                 or item.get("vcodec") in (None, "none")
                 or item.get("acodec") in (None, "none")
@@ -1525,6 +1527,11 @@ def prepare_youtube_direct(request_data: YouTubePrepareRequest, request: Request
             continue
         seen.add(key)
         size = item.get("filesize") or item.get("filesize_approx")
+        source_headers = info.get("http_headers") or item.get("http_headers") or {}
+        safe_headers = {
+            key: value for key, value in source_headers.items()
+            if str(key).lower() in {"user-agent", "accept", "accept-language", "referer", "origin"}
+        }
         formats.append({
             "format_id": str(item.get("format_id") or ""),
             "quality": f"{height}p",
@@ -1532,7 +1539,7 @@ def prepare_youtube_direct(request_data: YouTubePrepareRequest, request: Request
             "ext": ext,
             "filesize": int(size) if size else None,
             "url": media_url,
-            "headers": info.get("http_headers") or item.get("http_headers") or {},
+            "headers": safe_headers,
         })
     formats.sort(key=lambda x: (x["height"], x["ext"] == "mp4"), reverse=True)
     if not formats:
