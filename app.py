@@ -2388,9 +2388,9 @@ DEFAULT_SETTINGS = {
     "whatsapp_support_phone": "+252907868526",
     "owner_name": "Mohamet Abdirahman Osman Ahmet",
     "owner_title": "CEO & Owner of QuickDL",
-    "app_version_name": "1.0.4",
-    "app_version_code": "5",
-    "app_release_notes": "Improved update delivery, stability, and download experience.",
+    "app_version_name": "1.0.3",
+    "app_version_code": "4",
+    "app_release_notes": "A refreshed Tavort experience with smoother navigation, performance improvements and fixes.",
     "app_force_update": "false",
     "app_download_url": "https://quickdl.site/download/DL-Tavort.apk",
     "blocked_countries": "",
@@ -2420,19 +2420,15 @@ def setting_bool(key, db=None):
     return setting_get(key, db).lower() in {"1", "true", "yes", "on"}
 
 def sync_app_release_manifest():
-    """Keep the public update manifest aligned with the APK release built by CI."""
+    """One-time migration to the latest APK version that has a published release."""
     db = Session()
     try:
-        row_code = db.get(AdminSetting, "app_version_code")
-        try:
-            stored_code = int(row_code.value) if row_code and row_code.value else 0
-        except (TypeError, ValueError):
-            stored_code = 0
-        if stored_code < 5:
+        marker = db.get(AdminSetting, "app_manifest_1_0_3_synced")
+        if marker is None:
             values = {
-                "app_version_name": "1.0.4",
-                "app_version_code": "5",
-                "app_release_notes": "Improved update delivery, stability, and download experience.",
+                "app_version_name": "1.0.3",
+                "app_version_code": "4",
+                "app_release_notes": "A refreshed Tavort experience with smoother navigation, performance improvements and fixes.",
                 "app_download_url": "https://quickdl.site/download/DL-Tavort.apk",
             }
             for key, value in values.items():
@@ -2442,6 +2438,7 @@ def sync_app_release_manifest():
                     row.updated_at = datetime.now(timezone.utc)
                 else:
                     db.add(AdminSetting(key=key, value=value))
+            db.add(AdminSetting(key="app_manifest_1_0_3_synced", value="true"))
             db.commit()
     except Exception:
         db.rollback()
