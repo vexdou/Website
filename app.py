@@ -16,7 +16,7 @@ except Exception:
     curl_requests = None
 from html import unescape
 from fastapi import FastAPI, HTTPException, Cookie, Request, Header
-from fastapi.responses import FileResponse, JSONResponse, HTMLResponse
+from fastapi.responses import FileResponse, JSONResponse, HTMLResponse, StreamingResponse
 from pydantic import BaseModel, HttpUrl
 from sqlalchemy import create_engine, String, Text, Integer, DateTime, select, update, delete, func
 from sqlalchemy.exc import IntegrityError, OperationalError
@@ -1181,33 +1181,99 @@ def home(request: Request):
         _set_visitor_cookie(out, uuid.uuid4().hex)
     return out
 
+@app.get("/download/DL-Tavort.apk")
+@app.get("/download/dl-tavort.apk")
+def download_dl_tavort_apk():
+    """Proxy the official APK through QuickDL so browsers see quickdl.site as the download source."""
+    upstream_url = "https://github.com/vexdou/Website-app/releases/latest/download/DL-Tavort.apk"
+    try:
+        upstream = requests.get(
+            upstream_url,
+            stream=True,
+            allow_redirects=True,
+            timeout=(20, 240),
+            headers={"User-Agent": "QuickDL-DL-Tavort-Downloader/1.0"},
+        )
+        upstream.raise_for_status()
+    except requests.RequestException:
+        try:
+            upstream.close()
+        except Exception:
+            pass
+        raise HTTPException(status_code=502, detail="DL-Tavort APK is temporarily unavailable. Please try again shortly.")
+
+    def apk_stream():
+        try:
+            for chunk in upstream.iter_content(chunk_size=1024 * 512):
+                if chunk:
+                    yield chunk
+        finally:
+            upstream.close()
+
+    headers = {
+        "Content-Disposition": 'attachment; filename="DL-Tavort.apk"',
+        "Cache-Control": "public, max-age=300",
+        "X-Content-Type-Options": "nosniff",
+    }
+    if upstream.headers.get("Content-Length"):
+        headers["Content-Length"] = upstream.headers["Content-Length"]
+    return StreamingResponse(apk_stream(), media_type="application/vnd.android.package-archive", headers=headers)
+
+
 @app.get("/android", response_class=HTMLResponse)
 @app.get("/android/", response_class=HTMLResponse)
 @app.get("/download/android", response_class=HTMLResponse)
 def android_download_page():
-    apk_url = "https://github.com/vexdou/Website-app/releases/latest/download/DL-Tavort.apk"
     return HTMLResponse("""<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#070b18"><meta name="description" content="Download DL-Tavort for Android. Save videos and music in your own Tavort album.">
-<title>DL-Tavort for Android</title>
+<meta name="theme-color" content="#070b18">
+<meta name="description" content="Download DL-Tavort for Android from QuickDL. iPhone version coming soon.">
+<title>DL-Tavort — Download</title>
 <style>
-*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% 0%,#123d70 0%,#0a1730 42%,#070b18 78%);color:#f7fbff;font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;display:grid;place-items:center;padding:24px}
-.card{width:min(100%,480px);padding:30px 24px;border:1px solid #35577c88;border-radius:30px;background:linear-gradient(145deg,#1b2a45dd,#10182bdd);box-shadow:0 24px 80px #0008;backdrop-filter:blur(22px);text-align:center}
-.logo{width:94px;height:94px;margin:0 auto 18px;border-radius:27px;background:linear-gradient(145deg,#13e2e7,#1264ff 72%,#1715a9);display:grid;place-items:center;box-shadow:0 0 38px #00cfff55}
-.logo svg{width:68px;height:68px}h1{font-size:32px;margin:8px 0}h1 span{color:#35e3de}.sub{color:#b5c4da;line-height:1.65;margin:12px 0 24px}
-.download{display:block;text-decoration:none;color:#061225;font-weight:800;font-size:17px;padding:17px;border-radius:17px;background:linear-gradient(100deg,#39e3dc,#4c8bff);box-shadow:0 12px 30px #2378e955}
-.note{color:#9eacc4;font-size:12px;line-height:1.6;margin-top:18px}.features{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:20px}.tag{border:1px solid #3b5676;border-radius:999px;padding:8px 11px;color:#c8d7ea;font-size:12px}
-</style></head><body><main class="card">
-<div class="logo"><svg viewBox="0 0 100 100" fill="none"><path d="M50 8a42 42 0 1 0 42 42A42 42 0 0 0 50 8Zm0 11a31 31 0 1 1-31 31 31 31 0 0 1 31-31Z" fill="#06235b"/><path d="M39 33v34l31-17Z" fill="white"/><path d="M43 61h14v13h12L50 94 31 74h12Z" fill="#13f0e7"/><path d="M29 91h42v5H29Z" fill="#fff"/></svg></div>
+:root{color-scheme:dark;--cyan:#37e6e0;--blue:#4388ff;--muted:#9eacc4}
+*{box-sizing:border-box}
+body{margin:0;min-height:100svh;padding:28px 18px;display:grid;place-items:center;color:#f6f9ff;background:radial-gradient(ellipse at 50% -15%,#174d81 0%,#101d39 42%,#070b18 78%);font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.shell{width:min(100%,510px);position:relative;overflow:hidden;padding:30px 25px 24px;border:1px solid #8bbaff35;border-radius:32px;background:linear-gradient(145deg,#1b2b48dc,#10182be8 68%);box-shadow:0 28px 90px #0009,inset 0 1px #ffffff13;backdrop-filter:blur(24px)}
+.shell:before{content:"";position:absolute;inset:-100px auto auto 30%;width:260px;height:220px;background:#13cde52b;filter:blur(70px);pointer-events:none}
+.top{position:relative;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.brand{font-weight:850;letter-spacing:-.7px;font-size:19px}.brand span{color:var(--cyan)}
+.secure{font-size:11px;color:#a8f4e5;border:1px solid #43d9c34a;background:#26b99b16;padding:7px 10px;border-radius:999px}
+.hero{text-align:center;position:relative;padding:34px 0 22px}
+.logo{width:104px;height:104px;margin:0 auto 19px;border-radius:30px;display:grid;place-items:center;background:linear-gradient(145deg,#16e3dc,#1266ff 70%,#2517a8);box-shadow:0 0 45px #0bbef35a,inset 0 1px 2px #ffffffa0}
+.logo svg{width:76px;height:76px;filter:drop-shadow(0 5px 9px #00103b80)}
+h1{margin:0;font-size:clamp(31px,8vw,42px);letter-spacing:-1.9px;line-height:1.08}h1 span{background:linear-gradient(90deg,#5cf4e4,#69a9ff);color:transparent;background-clip:text}
+.tagline{margin:12px auto 0;max-width:360px;color:#b6c5db;line-height:1.65;font-size:14px}
+.download{display:flex;align-items:center;justify-content:center;gap:11px;margin:24px 0 12px;padding:17px 18px;border-radius:18px;text-decoration:none;color:#061326;font-size:16px;font-weight:850;background:linear-gradient(100deg,#4ce9d9,#55a3ff);box-shadow:0 12px 32px #218df04a;transition:transform .18s,filter .18s}
+.download:hover{transform:translateY(-2px);filter:brightness(1.07)}.download svg{width:21px;height:21px}
+.meta{font-size:11px;color:#91a4c0;text-align:center}
+.platforms{display:grid;grid-template-columns:1fr 1fr;gap:11px;margin-top:25px}
+.platform{min-height:112px;padding:15px 12px;border-radius:19px;border:1px solid #ffffff17;background:#ffffff08;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;text-align:center}
+.platform svg{width:27px;height:27px;fill:#e6f1ff}.platform strong{font-size:13px}.platform small{font-size:10px;color:#aab9ce}
+.soon{display:inline-flex;align-items:center;gap:5px;padding:5px 9px;border:1px solid #8b9bbd45;border-radius:999px;color:#b9c8df;background:#ffffff08;font-size:9px;font-weight:800;letter-spacing:.7px}
+.footer{border-top:1px solid #ffffff16;margin-top:23px;padding-top:17px;text-align:center;color:#8fa2bd;font-size:11px}
+.powered{display:inline-flex;align-items:center;gap:7px;color:#dceaff;font-weight:750;letter-spacing:.25px}.powered b{background:linear-gradient(90deg,#48e6dd,#77aaff);color:transparent;background-clip:text;font-size:13px}
+.footer p{margin:8px 0 0}
+@media(max-width:380px){.shell{padding:24px 17px 20px}.platforms{gap:8px}}
+</style></head>
+<body><main class="shell">
+<header class="top"><div class="brand">Quick<span>DL</span></div><div class="secure">● OFFICIAL DOWNLOAD</div></header>
+<section class="hero">
+<div class="logo" aria-label="DL-Tavort app icon"><svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M50 8a42 42 0 1 0 42 42A42 42 0 0 0 50 8Zm0 11a31 31 0 1 1-31 31 31 31 0 0 1 31-31Z" fill="#06235b"/><path d="M39 31v37l33-18.5Z" fill="#fff"/><path d="M43 60h14v13h12L50 94 31 73h12Z" fill="#12f1e6"/><path d="M29 91h42v5H29Z" fill="#fff"/></svg></div>
 <h1>DL-<span>Tavort</span></h1>
-<p class="sub">One link. Instant media.<br>Download the Android app and keep your videos and audio in your own Tavort album.</p>
-<a class="download" href="https://github.com/vexdou/Website-app/releases/latest/download/DL-Tavort.apk">↓ &nbsp; Download APK</a>
-<div class="features"><span class="tag">Native Android app</span><span class="tag">Video + MP3</span><span class="tag">Share to Tavort</span></div>
-<p class="note">Android installation: open the downloaded APK and allow installation from this browser if Android asks. Only install apps you trust.</p>
+<p class="tagline">Your media. Your space.<br>Download videos and music with a smooth, simple experience.</p>
+<a class="download" href="/download/DL-Tavort.apk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></svg> Download for Android</a>
+<div class="meta">Android APK · Secure download from QuickDL</div>
+<div class="platforms">
+<div class="platform"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.6 9.48 19.44 6.3a.5.5 0 0 0-.87-.5l-1.86 3.22a10.2 10.2 0 0 0-9.42 0L5.43 5.8a.5.5 0 1 0-.87.5L6.4 9.48A9.1 9.1 0 0 0 2 17h20a9.1 9.1 0 0 0-4.4-7.52ZM8 14.2a1 1 0 1 1 0-2 1 1 0 0 1 0 2Zm8 0a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"/></svg><strong>Android</strong><small>Available now</small></div>
+<div class="platform"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.37 12.2c.02 2.1 1.84 2.8 1.86 2.81-.02.05-.29 1-.96 1.98-.58.85-1.18 1.69-2.12 1.7-.92.02-1.22-.55-2.28-.55-1.06 0-1.39.53-2.26.57-.91.03-1.6-.91-2.18-1.75-1.19-1.72-2.1-4.87-.88-7 .6-1.05 1.68-1.72 2.85-1.74.89-.02 1.73.6 2.28.6.55 0 1.58-.74 2.67-.63.46.02 1.75.19 2.58 1.43-.07.05-1.54.9-1.56 2.58ZM14.6 6.3c.48-.58.8-1.38.72-2.18-.7.03-1.55.47-2.05 1.05-.45.52-.84 1.33-.73 2.1.78.06 1.58-.4 2.06-.97Z"/></svg><strong>iPhone &amp; iOS</strong><span class="soon">COMING SOON</span></div>
+</div>
+</section>
+<footer class="footer"><div class="powered">POWERED BY <b>TAVORT</b></div><p>Built with care for a faster media experience.</p></footer>
 </main></body></html>""", headers={"Cache-Control":"no-store"})
- 
+
+
 @app.get("/static/{path:path}")
 def static_file(path: str): return FileResponse(BASE / "static" / path)
 
