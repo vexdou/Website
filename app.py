@@ -125,6 +125,13 @@ class PayPalOrder(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), index=True)
     captured_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
+class AppPresence(Base):
+    __tablename__ = "app_presence"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    visitor_id: Mapped[str] = mapped_column(String(128), unique=True, index=True)
+    version: Mapped[str] = mapped_column(String(40), default="unknown")
+    last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), index=True)
+
 class AppError(Base):
     __tablename__ = "app_errors"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -2562,6 +2569,29 @@ def admin_logout(request: Request):
     audit("admin_logout", "Admin session ended")
     return out
 
+class AppHeartbeat(BaseModel):
+    version: str = "unknown"
+
+@app.post("/api/app/heartbeat")
+def app_heartbeat(data: AppHeartbeat, request: Request, x_quickdl_visitor: str = Header(default="")):
+    visitor = (x_quickdl_visitor or "").strip().lower()
+    if not re.fullmatch(r"[a-f0-9]{32}", visitor):
+        raise HTTPException(400, "Invalid app visitor ID")
+    db = Session()
+    try:
+        row = db.scalar(select(AppPresence).where(AppPresence.visitor_id == visitor))
+        now = datetime.now(timezone.utc)
+        if row is None:
+            row = AppPresence(visitor_id=visitor, version=(data.version or "unknown")[:40], last_seen=now)
+            db.add(row)
+        else:
+            row.version = (data.version or "unknown")[:40]
+            row.last_seen = now
+        db.commit()
+        return {"ok": True}
+    finally:
+        db.close()
+
 @app.get("/api/app/update")
 def public_app_update():
     """Public, minimal update manifest consumed by the native Android app."""
@@ -2596,7 +2626,9 @@ def admin_overview(request: Request):
             status[r.status] = status.get(r.status, 0) + 1
             p = platform(r.url); plats[p] = plats.get(p, 0) + 1
         users = len({r.visitor_id for r in rows})
-        return {"version":"36.0.0-admin", "users":users, "downloads":len(rows), "today":len(today), "week":len(week), "completed":status.get("completed",0), "failed":status.get("failed",0), "queued":status.get("queued",0), "downloading":status.get("downloading",0), "platforms":plats, "settings":settings_all(), "worker":"running"}
+        app_users = db.scalar(select(func.count()).select_from(AppPresence)) or 0
+        active_users = db.scalar(select(func.count()).select_from(AppPresence).where(AppPresence.last_seen >= now - __import__("datetime").timedelta(minutes=5))) or 0
+        return {"version":"36.0.0-admin", "users":users, "app_users_total":app_users, "app_users_active":active_users, "downloads":len(rows), "today":len(today), "week":len(week), "completed":status.get("completed",0), "failed":status.get("failed",0), "queued":status.get("queued",0), "downloading":status.get("downloading",0), "platforms":plats, "settings":settings_all(), "worker":"running"}
     finally: db.close()
 
 @app.get("/api/admin/users")
