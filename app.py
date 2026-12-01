@@ -938,6 +938,61 @@ def youtube_needs_fallback(exc):
     )
     return any(marker in text for marker in markers)
 
+
+
+APIFY_API_TOKEN = os.getenv("APIFY_API_TOKEN", "").strip()
+APIFY_YOUTUBE_ACTOR_URL = "https://api.apify.com/v2/acts/streamers~youtube-video-downloader/run-sync-get-dataset-items"
+
+def apify_youtube_item(url, quality="720p"):
+    """Resolve a public YouTube URL through the configured Apify actor."""
+    token = os.getenv("APIFY_API_TOKEN", "").strip()
+    if not token:
+        return None
+    response = requests.post(
+        APIFY_YOUTUBE_ACTOR_URL,
+        params={"token": token, "timeout": 240},
+        json={"videos": [{"url": url}], "quality": quality, "format": "mp4"},
+        headers={"Content-Type": "application/json"},
+        timeout=(20, 260),
+    )
+    response.raise_for_status()
+    data = response.json()
+    if isinstance(data, dict):
+        data = [data]
+    if not isinstance(data, list) or not data:
+        raise RuntimeError("Apify did not return a YouTube result")
+    item = data[0]
+    if not isinstance(item, dict):
+        raise RuntimeError("Apify returned an invalid YouTube result")
+    file_url = str(item.get("downloadedFileUrl") or "").strip()
+    parsed = urlparse(file_url)
+    if parsed.scheme != "https" or parsed.hostname != "api.apify.com" or "/key-value-stores/" not in parsed.path:
+        raise RuntimeError("Apify did not return a valid MP4 file URL")
+    return item
+
+def apify_download_youtube(job, url, kind="video"):
+    if kind != "video":
+        return None
+    item = apify_youtube_item(url, quality=os.getenv("APIFY_YOUTUBE_QUALITY", "720p"))
+    if not item:
+        return None
+    target = WORK / f"{job}.mp4"
+    with requests.get(item["downloadedFileUrl"], stream=True, timeout=(20, 180)) as response:
+        response.raise_for_status()
+        with open(target, "wb") as output:
+            for chunk in response.iter_content(chunk_size=256 * 1024):
+                if chunk:
+                    output.write(chunk)
+    if not target.exists() or target.stat().st_size < 1024:
+        target.unlink(missing_ok=True)
+        raise RuntimeError("Apify returned an empty YouTube MP4 file")
+    return {
+        "title": str(item.get("title") or item.get("id") or "YouTube video")[:180],
+        "thumbnail": item.get("thumbnail") or None,
+        "webpage_url": url,
+        "apify": True,
+    }
+
 def cleanup_job(job):
     for f in WORK.glob(f"{job}.*"):
         try: f.unlink()
@@ -981,9 +1036,18 @@ def process(job, kind):
     p = platform(url)
 
     try:
-        # YouTube: use several public extractor clients. Shorts and normal videos
-        # both go through the same YouTube extractor and therefore share these fallbacks.
-        if p == "youtube":
+        # Prefer Apify for YouTube. This avoids depending on YouTube cookies,
+        # player challenges, or yt-dlp extraction. If Apify is unavailable, retain yt-dlp fallbacks.
+        if p == "youtube" and os.getenv("APIFY_API_TOKEN", "").strip():
+            try:
+                info = apify_download_youtube(job, url, kind)
+                if info:
+                    log.info("job=%s: YouTube delivered through Apify", job)
+            except Exception as apify_exc:
+                log.warning("job=%s: Apify YouTube attempt failed; trying yt-dlp fallback: %s", job, apify_exc)
+                cleanup_job(job)
+                info = None
+        if p == "youtube" and info is None:
             # Shorts are normal YouTube URLs to yt-dlp; these public clients give
             # the extractor a few independent ways to resolve Shorts/Reels-style URLs.
             # Cookie-authenticated YouTube sessions are best tried with the
