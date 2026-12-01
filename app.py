@@ -2423,12 +2423,12 @@ def sync_app_release_manifest():
     """One-time migration to the latest APK version that has a published release."""
     db = Session()
     try:
-        marker = db.get(AdminSetting, "app_manifest_1_0_3_synced")
+        marker = db.get(AdminSetting, "app_manifest_1_0_5_synced")
         if marker is None:
             values = {
-                "app_version_name": "1.0.3",
-                "app_version_code": "4",
-                "app_release_notes": "A refreshed Tavort experience with smoother navigation, performance improvements and fixes.",
+                "app_version_name": "1.0.5",
+                "app_version_code": "6",
+                "app_release_notes": "Country access controls now apply to the Android app only, with a redesigned access screen and improved in-app video viewing.",
                 "app_download_url": "https://quickdl.site/download/DL-Tavort.apk",
             }
             for key, value in values.items():
@@ -2438,7 +2438,7 @@ def sync_app_release_manifest():
                     row.updated_at = datetime.now(timezone.utc)
                 else:
                     db.add(AdminSetting(key=key, value=value))
-            db.add(AdminSetting(key="app_manifest_1_0_3_synced", value="true"))
+            db.add(AdminSetting(key="app_manifest_1_0_5_synced", value="true"))
             db.commit()
     except Exception:
         db.rollback()
@@ -2544,10 +2544,17 @@ def _lookup_country_for_ip(ip_text):
 
 @app.middleware("http")
 async def enforce_cloudflare_access_blocks(request: Request, call_next):
-    """Enforce country/IP restrictions with Cloudflare or IP geolocation; never block admin access."""
+    """Apply country/IP restrictions to the native APK only; public website remains accessible."""
     path = request.url.path
     if admin_ok(request) or path.startswith("/admin") or path.startswith("/api/admin"):
         return await call_next(request)
+
+    # Native APK requests carry this installation identifier. Browser website
+    # traffic does not, so country blocks never take the public website offline.
+    visitor = (request.headers.get("x-quickdl-visitor") or "").strip().lower()
+    if not re.fullmatch(r"[a-f0-9]{32}", visitor):
+        return await call_next(request)
+
     blocked_ips = [x.strip() for x in setting_get("blocked_ips").replace(",", "\n").splitlines() if x.strip()]
     blocked_countries = {x.strip().upper() for x in setting_get("blocked_countries").replace(",", "\n").splitlines() if x.strip()}
     trust_cf = os.getenv("TRUST_CLOUDFLARE_HEADERS", "").strip().lower() in {"1", "true", "yes"}
@@ -2563,14 +2570,21 @@ async def enforce_cloudflare_access_blocks(request: Request, call_next):
         for entry in blocked_ips:
             try:
                 if parsed_ip in ipaddress.ip_network(entry, strict=False):
-                    return JSONResponse({"detail": "Access from this IP address is blocked."}, status_code=403)
+                    return JSONResponse({
+                        "detail": "This app is not available in your country.",
+                        "code": "APP_ACCESS_BLOCKED",
+                    }, status_code=403)
             except ValueError:
                 continue
     country = (request.headers.get("cf-ipcountry") or "").upper() if trust_cf else ""
     if not country and parsed_ip and blocked_countries:
         country = await asyncio.to_thread(_lookup_country_for_ip, str(parsed_ip))
     if country and country not in {"XX", "T1"} and country in blocked_countries:
-        return JSONResponse({"detail": "QuickDL is not available in your country."}, status_code=403)
+        return JSONResponse({
+            "detail": "This app is not available in your country.",
+            "code": "APP_ACCESS_BLOCKED",
+            "country_code": country,
+        }, status_code=403)
     return await call_next(request)
 
 @app.get("/api/admin/system")
