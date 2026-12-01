@@ -1178,8 +1178,6 @@ def _set_visitor_cookie(response, visitor):
 
 @app.get("/")
 def home(request: Request):
-    if request.url.hostname == "102admin.quickdl.site":
-        return admin_file("admin.html") if admin_ok(request) else admin_file("admin_login.html")
     if request.url.hostname == "app.quickdl.site":
         return android_download_page()
     if "setting_bool" in globals() and setting_bool("maintenance"):
@@ -2556,6 +2554,7 @@ def public_email_health():
         return {"ok":False,"message":"Email service is temporarily unavailable."}
 
 @app.get("/admin", response_class=HTMLResponse)
+@app.get("/admin/", response_class=HTMLResponse)
 @app.get("/admin18", response_class=HTMLResponse)
 def admin_page(request: Request):
     if not admin_ok(request): return admin_file("admin_login.html")
