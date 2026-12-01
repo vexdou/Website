@@ -2519,12 +2519,12 @@ def sync_app_release_manifest():
     """One-time migration to the latest APK version that has a published release."""
     db = Session()
     try:
-        marker = db.get(AdminSetting, "app_manifest_1_0_5_synced")
+        marker = db.get(AdminSetting, "app_manifest_1_0_6_synced")
         if marker is None:
             values = {
-                "app_version_name": "1.0.5",
-                "app_version_code": "6",
-                "app_release_notes": "Country access controls now apply to the Android app only, with a redesigned access screen and improved in-app video viewing.",
+                "app_version_name": "1.0.6",
+                "app_version_code": "7",
+                "app_release_notes": "Long YouTube videos now support direct-to-phone downloads with background progress and selectable video quality. Other platforms keep their existing download flow.",
                 "app_download_url": "https://quickdl.site/download/DL-Tavort.apk",
             }
             for key, value in values.items():
@@ -2534,7 +2534,7 @@ def sync_app_release_manifest():
                     row.updated_at = datetime.now(timezone.utc)
                 else:
                     db.add(AdminSetting(key=key, value=value))
-            db.add(AdminSetting(key="app_manifest_1_0_5_synced", value="true"))
+            db.add(AdminSetting(key="app_manifest_1_0_6_synced", value="true"))
             db.commit()
     except Exception:
         db.rollback()
