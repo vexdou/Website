@@ -950,7 +950,7 @@ def apify_youtube_item(url, quality="720p"):
         return None
     response = requests.post(
         APIFY_YOUTUBE_ACTOR_URL,
-        json={"videos": [{"url": url}], "quality": quality, "format": "mp4"},
+        json={"videos": [{"url": url}], "preferredQuality": quality, "preferredFormat": "mp4", "storeInKVStore": True},
         headers={
             "Content-Type": "application/json",
             "Authorization": f"Bearer {token}",
