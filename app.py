@@ -1103,7 +1103,10 @@ def process(job, kind):
 
         last_exc = None
 
-        for attempt_no, opts in enumerate(attempts):
+        # If Apify already produced a valid MP4, keep it. Running yt-dlp here
+        # would call cleanup_job(job), delete the Apify file, then often fail on
+        # YouTube's unavailable format list (the observed Shorts failure).
+        for attempt_no, opts in enumerate(attempts if info is None else []):
             try:
                 cleanup_job(job)
                 with yt_dlp.YoutubeDL(opts) as ydl:
