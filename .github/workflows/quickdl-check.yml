@@ -18,7 +18,14 @@ jobs:
         with:
           node-version: "22"
       - name: Check Python syntax
-        run: python -m py_compile app.py
+        run: python -m py_compile app.py studio.py photos.py
+      - name: Check the downloader and browser assets
+        run: |
+          node --check static/studio.js
+          node --check static/pages.js
+          node --check sw.js
+          python -m pip install fastapi httpx sqlalchemy yt-dlp requests cryptography
+          python -m unittest -v test_quickdl
       - name: Check inline JavaScript syntax
         run: |
           python - <<'PY'

@@ -33,4 +33,4 @@ COPY . .
 
 EXPOSE 10000
 
-CMD ["sh", "-c", "(cd /opt/bgutil-ytdlp-pot-provider/server/node_modules && deno run --allow-env --allow-net --allow-ffi=. --allow-read=. ../src/main.ts --host 127.0.0.1 --port 4416) & sleep 3; exec uvicorn app:app --host 0.0.0.0 --port ${PORT:-10000}"]
+CMD ["sh", "-c", "(cd /opt/bgutil-ytdlp-pot-provider/server/node_modules && deno run --allow-env --allow-net --allow-ffi=. --allow-read=. ../src/main.ts --host 127.0.0.1 --port 4416) & sleep 3; exec uvicorn studio:app --host 0.0.0.0 --port ${PORT:-10000}"]

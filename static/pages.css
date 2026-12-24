@@ -1,0 +1,20 @@
+:root{
+ --bg:#060e15;--surface:#10212c;--line:#aadce32b;--text:#f4fbff;--muted:#a9bec9;--accent:#69f5d5;--teal:#69f5d5;
+}
+:root.light{color-scheme:light;--bg:#f1f8fa;--surface:#fff;--line:#144b6b26;--text:#0a2439;--muted:#395b70;--accent:#04735f;--teal:#046b65}
+body{background:radial-gradient(ellipse 90% 58% at 0 4%,#168e8a36,transparent),radial-gradient(ellipse 76% 53% at 100% 40%,#18468b2e,transparent),var(--bg)}
+.card{border-radius:28px;box-shadow:0 22px 84px #00132621;overflow-wrap:anywhere}
+.back,.eyebrow,code,a{color:var(--accent)}
+.eyebrow{background:none;border:0;padding:0;font-size:12px;letter-spacing:1.7px}
+h1{line-height:1.08;letter-spacing:-.052em}
+.hero{background:linear-gradient(120deg,#52dfca14,transparent)}
+.gradient{color:var(--accent);background:none;-webkit-text-fill-color:var(--accent)}
+p,.lead,.body p,.value span{font-size:15px;line-height:1.75}
+.value b{font-size:14px}
+.btn,.btn.primary,.submit,.mark{font-size:14px;border-radius:14px}
+.mark,.btn.primary,.submit{background:linear-gradient(115deg,#85f4cf,#69e5e1);color:#072725}
+.mark{font-size:24px}
+.field :is(input,textarea){color:var(--text);background:var(--bg);border-color:var(--line);font-size:16px}
+.field :is(input,textarea):focus{border-color:var(--accent);box-shadow:0 0 0 3px #39ac991a}
+.field label,.field label span,.foot,#msg{color:var(--muted)}
+html[dir=rtl] :is(h1,h2,.eyebrow,.lead,.back,p){letter-spacing:normal;line-height:1.55}

@@ -37,3 +37,9 @@ Third-party media providers can change their delivery systems. QuickDL supports 
 Admin can enable **Free Mode / Guest Downloads** from `/admin18` → Settings. When enabled, QuickDL hides account/credit/payment UI, does not load Google/PayPal SDKs, bypasses credit charging, and allows guest downloads.
 
 Support: WhatsApp **+252 90 7868526** — https://wa.me/252907868526
+
+## QuickDL Studio and DL-Tavort 1.2
+
+The Docker service starts the public downloader with `uvicorn studio:app`. For a local server use the same import path. The studio entry point shares the existing FastAPI middleware, visitor identity, database and worker lifecycle. Public photos use HTTPS, accept JPEG, PNG, GIF or WebP, and use a public cover when given a post URL. Photos are capped at the lower of 25 MiB and the configured download limit. Progress only appears for transfers that report totals. Retain one worker process while counters and files are local.
+
+Run `python -m unittest -v test_quickdl` with httpx and the server dependencies installed. Tests set up a temporary database, stub remote media and exercise the browser and native application endpoints.
