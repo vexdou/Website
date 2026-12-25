@@ -3019,7 +3019,13 @@ def admin_overview(request: Request):
         users = len({r.visitor_id for r in rows})
         app_users = db.scalar(select(func.count()).select_from(AppPresence)) or 0
         active_users = db.scalar(select(func.count()).select_from(AppPresence).where(AppPresence.last_seen >= now - __import__("datetime").timedelta(minutes=5))) or 0
-        return {"version":"36.0.0-admin", "users":users, "app_users_total":app_users, "app_users_active":active_users, "downloads":len(rows), "today":len(today), "week":len(week), "completed":status.get("completed",0), "failed":status.get("failed",0), "queued":status.get("queued",0), "downloading":status.get("downloading",0), "platforms":plats, "settings":settings_all(), "worker":"running"}
+        periods = {str(days): db.scalar(select(func.count()).select_from(AppPresence).where(AppPresence.last_seen >= now - __import__("datetime").timedelta(days=days))) or 0 for days in (1, 7, 30)}
+        versions = {str(v or "unknown"): n for v, n in db.execute(select(AppPresence.version, func.count()).group_by(AppPresence.version)).all()}
+        formats = {}
+        for row in rows:
+            kind = row.kind or "unknown"
+            formats[kind] = formats.get(kind, 0) + 1
+        return {"app_activity":periods, "app_versions":versions, "download_formats":formats, "version":"36.0.0-admin", "users":users, "app_users_total":app_users, "app_users_active":active_users, "downloads":len(rows), "today":len(today), "week":len(week), "completed":status.get("completed",0), "failed":status.get("failed",0), "queued":status.get("queued",0), "downloading":status.get("downloading",0), "platforms":plats, "settings":settings_all(), "worker":"running"}
     finally: db.close()
 
 @app.get("/api/admin/users")
