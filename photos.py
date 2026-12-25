@@ -4,6 +4,9 @@ import ipaddress
 import socket
 import ssl
 import time
+import tempfile
+import zipfile
+import hashlib
 from html.parser import HTMLParser
 from urllib.parse import urljoin, urlsplit, quote
 
@@ -14,6 +17,7 @@ class Cover(HTMLParser):
     def __init__(self):
         super().__init__()
         self.fields = {}
+        self.images = []
 
     def handle_starttag(self, tag, attrs):
         if tag != "meta":
@@ -21,7 +25,10 @@ class Cover(HTMLParser):
         attr = dict(attrs)
         name = (attr.get("property") or attr.get("name") or "").lower()
         if name in ("og:title", "og:image", "og:image:url", "og:image:secure_url", "twitter:image"):
-            self.fields.setdefault(name, (attr.get("content") or "").strip())
+            value = (attr.get("content") or "").strip()
+            self.fields.setdefault(name, value)
+            if name in ("og:image", "og:image:url", "og:image:secure_url") and value and value not in self.images:
+                self.images.append(value)
 
     @property
     def image(self):
@@ -70,7 +77,7 @@ def photo_ext(header):
         return "webp"
     raise PhotoError("Use a JPEG, PNG, GIF or WebP image.")
 
-def download_photo(url, folder, job, limit, report):
+def download_photo(url, folder, job, limit, report, allow_album=True):
     title = "Photo"
     followed_cover = False
     deadline = time.monotonic() + 45
@@ -91,6 +98,8 @@ def download_photo(url, folder, job, limit, report):
                     tags.feed(response.read(768*1024).decode("utf-8","replace"))
                     if not tags.image:
                         raise PhotoError("No public cover photo found. Try a direct image link.")
+                    if allow_album and len(tags.images) > 1:
+                        return download_album(url, tags, folder, job, limit, report)
                     url = urljoin(url,tags.image)
                     title = tags.fields.get("og:title") or "Cover photo"
                     followed_cover = True
@@ -118,3 +127,34 @@ def download_photo(url, folder, job, limit, report):
         finally:
             conn.close()
     raise PhotoError("Too many redirects for this image.")
+
+
+def download_album(base, tags, folder, job, limit, report):
+    urls = list(dict.fromkeys(urljoin(base, value) for value in tags.images))
+    if len(urls) > 30:
+        raise PhotoError("Photo album exceeds the 30-image limit.")
+    seen = set()
+    total = 0
+    deadline = time.monotonic() + 90
+    with tempfile.TemporaryDirectory(dir=folder) as temp:
+        from pathlib import Path
+        root = Path(temp)
+        files = []
+        for index, url in enumerate(urls):
+            if time.monotonic() > deadline or total >= limit:
+                raise PhotoError("Photo album exceeded the download limit.")
+            name = f"photo-{index+1:02d}"
+            download_photo(url, root, name, limit-total, lambda pct: report(min(99, (index*100+pct)//len(urls))), False)
+            file = next(root.glob(name+".*"))
+            digest = hashlib.sha256(file.read_bytes()).digest()
+            if digest not in seen:
+                seen.add(digest)
+                total += file.stat().st_size
+                files.append(file)
+        if len(files) == 1:
+            files[0].replace(folder / (job + files[0].suffix))
+        else:
+            with zipfile.ZipFile(folder / (job+".zip"), "w", compression=zipfile.ZIP_STORED) as archive:
+                for file in files:
+                    archive.write(file, file.name)
+    return {"title": tags.fields.get("og:title") or "Photo album"}
