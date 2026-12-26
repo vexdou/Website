@@ -164,11 +164,11 @@ def install_media_handlers():
 
 def register_android_release():
     """Promote the verified release once. Preserve any higher or manually pinned later version."""
-    key = "app_manifest_1_2_0_synced"
+    key = "app_manifest_1_3_0_synced"
     values = {
-        "app_version_code": "13",
-        "app_version_name": "1.2.0",
-        "app_release_notes": "Save photos, search your library and change playback speed. Try the optional floating shortcut in Settings. Available in English, Somali and Arabic.",
+        "app_version_code": "18",
+        "app_version_name": "1.3.0",
+        "app_release_notes": "Try Auto download, paste and save, and connect Numelixa on this phone. You can skip linking or disconnect in Settings.",
         "app_download_url": "https://quickdl.site/download/DL-Tavort.apk",
     }
     try:
