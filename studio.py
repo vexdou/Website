@@ -193,3 +193,6 @@ def register_android_release():
 install_routes()
 install_media_handlers()
 register_android_release()
+
+from tavort_profile import router as tavort_router
+app.include_router(tavort_router)
