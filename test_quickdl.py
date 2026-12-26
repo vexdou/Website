@@ -89,7 +89,7 @@ class QuickDLTests(unittest.TestCase):
 
     def test_distribution_and_ownership(self):
         update = self.client.get("/api/app/update").json()
-        self.assertEqual((update["version_name"],update["version_code"]),("1.2.0",13))
+        self.assertEqual((update["version_name"],update["version_code"]),("1.3.0",18))
         self.assertEqual(self.client.get("/api/public-config").json()["owner_name"],"Tavort")
         self.assertIn("studio.js", self.client.get("/").text)
         self.assertIn("studio.js", self.client.get("/android").text)
