@@ -13,7 +13,7 @@ router = APIRouter()
 HOST = "https://quickdl.site"
 ISSUER = "https://www.numelixa.com/tavort"
 FLOW, SESSION = "__Host-tav-flow", "__Host-tav-access"
-HEADERS = {"Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer",
+HEADERS = {"Cache-Control": "private, no-store", "Referrer-Policy": "strict-origin",
            "X-Robots-Tag": "noindex", "X-Frame-Options": "DENY",
            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'self' https://www.numelixa.com"}
 
