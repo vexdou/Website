@@ -15,7 +15,7 @@ ISSUER = "https://www.numelixa.com/tavort"
 FLOW, SESSION = "__Host-tav-flow", "__Host-tav-access"
 HEADERS = {"Cache-Control": "private, no-store", "Referrer-Policy": "strict-origin",
            "X-Robots-Tag": "noindex", "X-Frame-Options": "DENY",
-           "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'self' https://www.numelixa.com"}
+           "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'self' https://accounts.tavort.com https://www.numelixa.com"}
 
 
 def valid(s):
@@ -59,7 +59,7 @@ def start(request: Request):
     state, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
     query = urlencode(dict(app="quickdl", state=state, challenge=challenge))
-    return cookie(redirect(ISSUER + "?" + query), FLOW, state + "." + verifier, 600)
+    return cookie(redirect("https://www.numelixa.com/tavort/identity?open=1&" + query), FLOW, state + "." + verifier, 600)
 
 
 @router.get("/tavort/callback")
@@ -72,7 +72,7 @@ def callback(request: Request, state: str = "", code: str = ""):
     if not result or not valid(result.get("key")):
         return cookie(redirect("/tavort?retry=1"), FLOW, "", 0)
     out = cookie(redirect("/tavort"), FLOW, "", 0)
-    return cookie(out, SESSION, result["key"], 86400)
+    return cookie(out, SESSION, result["key"], 90*86400)
 
 
 @router.post("/tavort/logout")
@@ -92,9 +92,9 @@ def account(request: Request):
         content = '<p>Profile temporarily unavailable.</p><a href="/tavort">Retry</a><form method="post" action="/tavort/logout"><button>Sign out</button></form>'
     elif data.get("id"):
         name, tid = html.escape(str(data["name"])), html.escape(str(data["id"]))
-        content = f'<h1 dir="auto">{name}</h1><code>{tid}</code><p>Your Tavort profile is active in QuickDL. History, files and credits stay in QuickDL.</p><a href="/#history">My downloads</a> · <a href="/#favorites">Favorites</a><form method="post" action="/tavort/logout"><button>Sign out of Tavort</button></form>'
+        content = f'<section><small>TAVORT ID &nbsp; · &nbsp; CONNECTED</small><h1 dir="auto">{name}</h1><code>{tid}</code></section><p>Connected to QuickDL ✓ History, files and credits stay in QuickDL.</p><a href="/#history">My downloads</a> · <a href="/#favorites">Favorites</a><form method="post" action="/tavort/logout"><button>Disconnect QuickDL</button></form>'
     else:
         error = '<p>Sign-in expired or was cancelled. Start again.</p>' if 'retry' in request.query_params else ''
-        content = f'<h1>Continue with Tavort</h1>{error}<p>Show your Tavort name and ID in QuickDL for one day. Sign in through Numelixa. This does not transfer credits or download history.</p><form method="post" action="/tavort/start"><button>Continue with Tavort ↗</button></form>'
-    return HTMLResponse(f"""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Tavort ID · QuickDL</title><style>body{{background:radial-gradient(ellipse at top,#153341,#060f17 75%);color:white;min-height:100svh;display:grid;place-items:center;margin:0;font:16px/1.6 system-ui}}main{{margin:20px;max-width:430px;border-radius:30px;padding:clamp(22px,6vw,44px);background:#101d29;border:1px solid #31404d;overflow-wrap:anywhere}}h1{{letter-spacing:-.04em;line-height:1.1}}code{{user-select:all;font-size:16px}}a{{color:#62eacf;text-decoration:none}}p{{color:#ccd6e6}}button{{cursor:pointer;border:none;border-radius:32px;background:#6df2ce;color:#08242b;padding:16px 22px;font-weight:700;font-size:16px}}form{{margin:26px 0}}</style><main><a href="/">← QuickDL</a> &nbsp; / &nbsp; Tavort ID{content}<p><a href="{ISSUER}">Manage Tavort Account ↗</a></p><a href="/">Back to QuickDL</a></main></html>""", headers=HEADERS)
+        content = f'<h1>Continue with Tavort</h1>{error}<p>Choose or create your Tavort account. Only your name and ID are shared. Stay connected for up to 90 days or disconnect whenever you like.</p><form method="post" action="/tavort/start"><button>Continue with Tavort ↗</button></form>'
+    return HTMLResponse(f"""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="referrer" content="strict-origin"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tavort ID · QuickDL</title><style>body{{background:radial-gradient(ellipse at top,#153341,#060f17 75%);color:white;min-height:100svh;display:grid;place-items:center;margin:0;font:16px/1.6 system-ui}}main{{margin:20px;max-width:430px;border-radius:30px;padding:clamp(22px,6vw,44px);background:#101d29;border:1px solid #31404d;overflow-wrap:anywhere}}section{{background:linear-gradient(135deg,#191438,#5a42c2);padding:22px;border-radius:20px;margin-top:26px}}svg{{vertical-align:middle}}h1{{letter-spacing:-.04em;line-height:1.1}}code{{user-select:all;font-size:16px}}a{{color:#62eacf;text-decoration:none}}p{{color:#ccd6e6}}button{{cursor:pointer;border:none;border-radius:32px;width:100%;background:white;color:#211c46;padding:16px 22px;font-weight:700;font-size:16px}}form{{margin:26px 0}}</style><main><svg aria-hidden="true" width="26" height="26" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 132 122" fill="#856aff"><title>Tavort</title><g transform="translate(4 -2)"><path transform="rotate(0 60 53)" d="M11 6H75C92 6 104 15 107 29C96 30 86 34 78 42C79 34 75 31 66 31H49C32 31 23 26 15 14L10 8Q9 6 11 6Z"/><path transform="rotate(120 60 53)" d="M11 6H75C92 6 104 15 107 29C96 30 86 34 78 42C79 34 75 31 66 31H49C32 31 23 26 15 14L10 8Q9 6 11 6Z"/><path transform="rotate(240 60 53)" d="M11 6H75C92 6 104 15 107 29C96 30 86 34 78 42C79 34 75 31 66 31H49C32 31 23 26 15 14L10 8Q9 6 11 6Z"/></g></svg> &nbsp; <a href="/">← QuickDL</a> &nbsp; / &nbsp; Tavort ID{content}<p><a href="https://www.numelixa.com/tavort/identity?open=1">Manage Tavort Account ↗</a></p><a href="/">Back to QuickDL</a></main></html>""", headers=HEADERS)
